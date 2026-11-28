@@ -53,36 +53,123 @@ export default function Materials() {
   };
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadUser() {
-      const { data } = await supabase.auth.getSession();
-      const uid = data?.session?.user?.id;
-      if (uid) {
-        setUserId(uid);
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", uid)
-          .single();
+      try {
+        // 1. Verify authenticated identity.
+        const {
+          data: { user },
+          error: userError
+        } = await supabase.auth.getUser();
 
-        setUserRole(profile?.role || null);
+        if (userError || !user) {
+          throw new Error('No se pudo verificar la identidad.');
+        }
 
-        if (profile?.role === 'student') {
-          const { data: student } = await supabase
+        // 2. Verify Aula Nativa membership.
+        const {
+          data: memberships,
+          error: membershipError
+        } = await supabase.rpc('aula_get_my_membership');
+
+        if (membershipError) throw membershipError;
+
+        if (
+          !Array.isArray(memberships) ||
+          memberships.length !== 1
+        ) {
+          throw new Error('Pertenencia a Aula Nativa no válida.');
+        }
+
+        const membership = memberships[0];
+
+        if (
+          membership.user_id !== user.id ||
+          !['student', 'teacher'].includes(membership.role)
+        ) {
+          throw new Error('Pertenencia o rol no autorizado.');
+        }
+
+        // 3. Resolve academic grade for students.
+        let grade = null;
+
+        if (membership.role === 'student') {
+          const {
+            data: student,
+            error: studentError
+          } = await supabase
             .from('students')
             .select('grade')
-            .eq('user_id', uid)
+            .eq('user_id', user.id)
             .single();
-          setUserGrade(student?.grade || null);
-        } else {
-          setUserGrade(null);
+
+          if (studentError) throw studentError;
+
+          if (
+            !Number.isInteger(student?.grade) ||
+            student.grade < 1 ||
+            student.grade > 11
+          ) {
+            throw new Error('Grado académico no válido.');
+          }
+
+          grade = student.grade;
         }
+
+        // 4. Update state after all validations.
+        if (cancelled) return;
+
+        setUserGrade(grade);
+        setUserRole(membership.role);
+        setUserId(user.id);
+
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error('Error loading materials identity:', error);
+
+        setUserId(null);
+        setUserRole(null);
+        setUserGrade(null);
+        setMaterials([]);
+        setLoading(false);
+
+        setToast({
+          show: true,
+          message: 'No se pudo verificar tu acceso a los materiales.',
+          type: 'error'
+        });
       }
     }
+
     loadUser();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const loadMaterials = useCallback(async () => {
-    if (!userId || !userRole) return;
+    if (
+      !userId ||
+      !['student', 'teacher'].includes(userRole)
+    ) {
+      return;
+    }
+
+    if (
+      userRole === 'student' &&
+      (
+        !Number.isInteger(userGrade) ||
+        userGrade < 1 ||
+        userGrade > 11
+      )
+    ) {
+      setMaterials([]);
+      setLoading(false);
+      return;
+    }
     
     setLoading(true);
     try {
@@ -93,7 +180,7 @@ export default function Materials() {
         params.push(`subject=${encodeURIComponent(activeTab)}`);
       }
       
-      if (userRole === "student" && userGrade) {
+      if (userRole === "student") {
         params.push(`grade=${userGrade}`);
       }
       

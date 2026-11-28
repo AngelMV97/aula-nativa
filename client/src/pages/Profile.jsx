@@ -22,25 +22,57 @@ export default function Profile() {
   async function loadProfile() {
     try {
       setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      setStudent(null);
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', user.id)
-        .single();
+      // 1. Verify authenticated identity.
+      const {
+        data: { user },
+        error: userError
+      } = await supabase.auth.getUser();
 
-      if (profile?.role === 'student') {
-        const { data: studentData, error } = await supabase
+      if (userError || !user) {
+        throw new Error('No se pudo verificar la identidad.');
+      }
+
+      // 2. Verify Aula Nativa membership.
+      const {
+        data: memberships,
+        error: membershipError
+      } = await supabase.rpc('aula_get_my_membership');
+
+      if (membershipError) throw membershipError;
+
+      if (
+        !Array.isArray(memberships) ||
+        memberships.length !== 1
+      ) {
+        throw new Error('Pertenencia a Aula Nativa no válida.');
+      }
+
+      const membership = memberships[0];
+
+      if (
+        membership.user_id !== user.id ||
+        membership.role !== 'student'
+      ) {
+        throw new Error('No tienes un perfil estudiantil autorizado.');
+      }
+
+      // 3. Load the student's academic profile.
+      const { data: studentData, error: studentError } =
+        await supabase
           .from('students')
-          .select('*')
+          .select('name, grade, section, student_code')
           .eq('user_id', user.id)
           .single();
-        
-        if (error) throw error;
-        setStudent({ ...studentData, email: user.email });
-      }
+
+      if (studentError) throw studentError;
+
+      setStudent({
+        ...studentData,
+        email: user.email
+      });
+
     } catch (e) {
       console.error('Error loading profile:', e);
       showToast('Error al cargar tu perfil', 'error');
@@ -224,7 +256,7 @@ export default function Profile() {
                     color: '#7f8c8d',
                     margin: 0
                   }}>
-                    Estudiante • Grado {student.grade}° - {student.section}
+                    Estudiante • Grado {student.grade}°{student.section ? ` - ${student.section}` : ''}
                   </p>
                 </div>
               </div>
@@ -305,7 +337,7 @@ export default function Profile() {
                         fontWeight: '700', 
                         color: '#1976D2'
                       }}>
-                        {student.section}
+                        {student.section || 'Sin asignar'}
                       </div>
                       <div style={{ fontSize: '12px', color: '#7f8c8d' }}>Curso</div>
                     </div>

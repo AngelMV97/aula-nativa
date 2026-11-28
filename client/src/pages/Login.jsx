@@ -11,6 +11,7 @@ function Login() {
   const [name, setName] = useState('');
   const [section, setSection] = useState('');
   const [mode, setMode] = useState('login');
+  const [enrollmentUserId, setEnrollmentUserId] = useState(null);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [acceptedParentalConsent, setAcceptedParentalConsent] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -55,112 +56,197 @@ function Login() {
       // Signup validation
       const baseValid = email.trim() && password.length >= 6 && name.trim();
       
-      if (role === 'student') {
-        return baseValid && grade && section.trim() && acceptedPrivacy && acceptedParentalConsent;
+      if (mode === 'enroll' || role === 'student') {
+        return baseValid && grade && acceptedPrivacy && acceptedParentalConsent;
       } else {
         return baseValid && acceptedPrivacy;
       }
     }
   };
 
+  async function getMembership() {
+    const { data, error } = await supabase.rpc('aula_get_my_membership');
+    if (error) throw new Error(`No se pudo consultar la pertenencia: ${error.message}`);
+    if (!Array.isArray(data) || data.length > 1) {
+      throw new Error('Respuesta de pertenencia inesperada.');
+    }
+    return data[0] ?? null;
+  }
+
+  function goToRole(roleValue) {
+    if (roleValue === 'teacher') navigate('/dashboard', { replace: true });
+    else if (roleValue === 'student') navigate('/home', { replace: true });
+    else throw new Error('Rol de Aula Nativa no válido.');
+  }
+
+  async function enrollStudent() {
+    if (!enrollmentUserId) throw new Error('Inicia sesión antes de incorporarte.');
+    const { data: identity, error: identityError } = await supabase.auth.getUser();
+    if (identityError || identity.user?.id !== enrollmentUserId) {
+      throw new Error('La sesión cambió. Vuelve a iniciar sesión.');
+    }
+    const { error } = await supabase.rpc('aula_join_as_student', {
+      p_name: name.trim(),
+      p_grade: Number(grade),
+      p_section: section.trim().toUpperCase() || null
+    });
+    if (error) throw error;
+    const membership = await getMembership();
+    if (membership?.user_id !== enrollmentUserId || membership.role !== 'student') {
+      throw new Error('No se pudo verificar la incorporación.');
+    }
+    goToRole(membership.role);
+  }
+
+  const getLoginErrorMessage = (error) => {
+    const code = error?.code || '';
+    const status = Number(error?.status || 0);
+    const name = error?.name || '';
+    const message = (error?.message || '').toLowerCase();
+
+    // Network and connectivity errors
+    if (
+      navigator.onLine === false ||
+      message.includes('failed to fetch') ||
+      message.includes('network') ||
+      message.includes('load failed') ||
+      message.includes('timeout') ||
+      message.includes('timed out')
+    ) {
+      return 'No se pudo conectar con el servicio. Verifica tu conexión a internet e intenta nuevamente.';
+    }
+
+    // Invalid credentials
+    if (
+      code === 'invalid_credentials' ||
+      message.includes('invalid login credentials')
+    ) {
+      return 'Correo o contraseña incorrectos.';
+    }
+
+    // Unconfirmed email
+    if (
+      code === 'email_not_confirmed' ||
+      message.includes('email not confirmed')
+    ) {
+      return 'Debes confirmar tu correo electrónico antes de iniciar sesión.';
+    }
+
+    // Rate limiting
+    if (
+      status === 429 ||
+      code === 'over_request_rate_limit' ||
+      code === 'over_email_send_rate_limit'
+    ) {
+      return 'Demasiados intentos. Espera unos minutos antes de volver a intentarlo.';
+    }
+
+    // Temporary service errors
+    if (
+      status >= 500 ||
+      name === 'AuthRetryableFetchError' ||
+      code === 'request_timeout'
+    ) {
+      return 'El servicio de autenticación no está disponible temporalmente. Intenta nuevamente más tarde.';
+    }
+
+    // Unknown errors
+    return 'No se pudo iniciar sesión. Intenta nuevamente.';
+  };
+
   async function handleSubmit(e) {
     e.preventDefault();
-    setLoading(true);    
-
+    if (loading) return;
+    setLoading(true);
     try {
-      if (mode === 'signup') {
-        // Validations
-        if (role === 'student' && (!grade || !section || !name)) {
-          showToast('Los estudiantes deben completar: nombre, grado y curso', 'error');
-          return;
+      if (mode === 'enroll') {
+        if (!name.trim() || !grade || !acceptedPrivacy || !acceptedParentalConsent) {
+          throw new Error('Completa los datos y consentimientos de incorporación.');
         }
-        if (role === 'teacher' && !name) {
-          showToast('Por favor ingresa tu nombre', 'error');
-          return;
-        }
-        if (!acceptedPrivacy) {
-          showToast('Debes aceptar la política de privacidad', 'error');
-          return;
-        }
-        if (role === 'student' && !acceptedParentalConsent) {
-          showToast('Se requiere consentimiento de los padres/tutores', 'error');
-          return;
-        }
+        await enrollStudent();
+        return;
+      }
 
+      if (mode === 'signup') {
+        if (role === 'teacher') {
+          throw new Error('El alta docente requiere habilitación administrativa.');
+        }
+        if (!name.trim() || !grade || !acceptedPrivacy || !acceptedParentalConsent) {
+          throw new Error('Completa los datos y consentimientos requeridos.');
+        }
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: email.trim(),
           password,
           options: {
-            data: { 
-              role, 
+            data: {
+              application: 'aula_nativa',
+              role: 'student', // Legacy trigger compatibility; NEVER an authorization source.
               name: name.trim(),
-              grade: role === 'student' ? parseInt(grade) : null,
-              section: role === 'student' ? section.toUpperCase() : null
+              grade: Number(grade),
+              section: section.trim().toUpperCase() || null
             }
           }
         });
-
         if (error) throw error;
-
-        // Create student record
-        if (role === 'student' && data.user) {
-          const { data: existingStudent } = await supabase
-            .from('students')
-            .select('id')
-            .eq('user_id', data.user.id)
-            .single();
-          
-          if (!existingStudent) {
-            await supabase.from('students').insert({
-              user_id: data.user.id,
-              name: name.trim(),
-              grade: parseInt(grade),
-              section: section.toUpperCase()
-            });
-          }
+        if (!data.session) {
+          showToast('Registro recibido. Confirma el correo si se solicita y después inicia sesión.', 'success');
+          setMode('login');
+          return;
         }
-        
-        showToast('¡Registro exitoso! Revisa tu correo para confirmar tu cuenta.', 'success');
-        setTimeout(() => setMode('login'), 2000);
-
-      } else {
-        // Login
-        setLoginError('');
-
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email,
-          password
-        });
-
-        if (error) {
-          // Set inline error message instead of toast
-          setLoginError('Credenciales incorrectas. Verifica tu correo y contraseña.');
-          throw error;
-        }
-
-        const { data: { user } } = await supabase.auth.getUser();
-        const { data: profile, error: profileError } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single();
-
-        if (profileError) throw new Error('No se pudo obtener el rol del usuario.');
-
-        const userRole = profile?.role;
-        if (userRole === 'teacher') {
-          navigate('/dashboard');
-        } else if (userRole === 'student') {
-          navigate('/home');
+        const membership = await getMembership();
+        if (membership) {
+          goToRole(membership.role);
         } else {
-          throw new Error('No se detectó un rol válido.');
+          setEnrollmentUserId(data.session.user.id);
+          await enrollStudentForUser(data.session.user.id);
         }
+        return;
+      }
+
+      setLoginError('');
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(), password
+      });
+      if (error) {
+        setLoginError(getLoginErrorMessage(error));
+        return;
+      }
+      if (!data.user || !data.session) throw new Error('No se obtuvo una sesión válida.');
+      const membership = await getMembership();
+      if (membership) {
+        if (membership.user_id !== data.user.id) throw new Error('Pertenencia inconsistente.');
+        goToRole(membership.role);
+      } else {
+        setEnrollmentUserId(data.user.id);
+        setRole('student');
+        setName('');
+        setGrade('');
+        setSection('');
+        setAcceptedPrivacy(false);
+        setAcceptedParentalConsent(false);
+        setMode('enroll');
+        showToast('Completa tu incorporación a Aula Nativa para continuar.', 'success');
       }
     } catch (error) {
       showToast(translateError(error.message || 'Ocurrió un error inesperado'), 'error');
     } finally {
       setLoading(false);
     }
+  }
+
+  async function enrollStudentForUser(userId) {
+    const { data: identity, error: identityError } = await supabase.auth.getUser();
+    if (identityError || identity.user?.id !== userId) throw new Error('Sesión no válida.');
+    const { error } = await supabase.rpc('aula_join_as_student', {
+      p_name: name.trim(), p_grade: Number(grade),
+      p_section: section.trim().toUpperCase() || null
+    });
+    if (error) throw error;
+    const membership = await getMembership();
+    if (membership?.user_id !== userId || membership.role !== 'student') {
+      throw new Error('No se pudo verificar la incorporación.');
+    }
+    goToRole('student');
   }
 
   const styles = {
@@ -313,16 +399,14 @@ function Login() {
           />
           
           <h1 style={styles.title}>
-            {mode === 'signup' ? '¡Únete a Aula Nativa!' : 'Bienvenido de vuelta'}
+            {mode === 'enroll' ? 'Completa tu incorporación' : mode === 'signup' ? '¡Únete a Aula Nativa!' : 'Bienvenido de vuelta'}
           </h1>
           <p style={styles.subtitle}>
-            {mode === 'signup' 
-              ? 'Crea tu cuenta y comienza a aprender' 
-              : 'Ingresa tus credenciales para continuar'}
+            {mode === 'enroll' ? 'Usa tu cuenta existente para acceder a Aula Nativa' : mode === 'signup' ? 'Crea tu cuenta y comienza a aprender' : 'Ingresa tus credenciales para continuar'}
           </p>
 
           <form onSubmit={handleSubmit}>
-            {mode === 'signup' && (
+            {mode !== 'login' && (
               <div style={styles.inputGroup}>
                 <label style={styles.label}>Nombre completo *</label>
                 <input
@@ -338,7 +422,7 @@ function Login() {
               </div>
             )}
 
-            <div style={styles.inputGroup}>
+            {mode !== 'enroll' && <div style={styles.inputGroup}>
               <label style={styles.label}>Correo electrónico *</label>
               <input
                 type="email"
@@ -350,9 +434,9 @@ function Login() {
                 onFocus={(e) => e.target.style.borderColor = '#667eea'}
                 onBlur={(e) => e.target.style.borderColor = '#e0e0e0'}
               />
-            </div>
+            </div>}
 
-            <div style={styles.inputGroup}>
+            {mode !== 'enroll' && <div style={styles.inputGroup}>
               <label style={styles.label}>Contraseña *</label>
               <input
                 type="password"
@@ -386,9 +470,9 @@ function Login() {
                   <span>{loginError}</span>
                 </div>
               )}
-            </div>
+            </div>}
 
-            {mode === 'signup' && (
+            {mode !== 'login' && (
               <>
                 <label style={{...styles.label, marginBottom: '0.75rem'}}>Soy... *</label>
                 <div style={styles.radioGroup}>
@@ -419,10 +503,11 @@ function Login() {
                       type="radio"
                       name="role"
                       value="teacher"
+                      disabled
                       checked={role === 'teacher'}
                       onChange={(e) => setRole(e.target.value)}
                     />
-                    Docente
+                    Docente (alta restringida)
                   </label>
                 </div>
 
@@ -444,14 +529,13 @@ function Login() {
                         </select>
                       </div>
                       <div>
-                        <label style={styles.label}>Curso *</label>
+                        <label style={styles.label}>Curso (opcional)</label>
                         <input
                           type="text"
                           placeholder="A, B, 1..."
                           value={section}
                           onChange={(e) => setSection(e.target.value.toUpperCase())}
                           maxLength="2"
-                          required
                           style={{...styles.input, textTransform: 'uppercase'}}
                         />
                       </div>
@@ -540,7 +624,7 @@ function Login() {
                   Cargando...
                 </>
               ) : (
-                mode === 'signup' ? 'Crear cuenta' : 'Iniciar sesión'
+                mode === 'enroll' ? 'Incorporarme a Aula Nativa' : mode === 'signup' ? 'Crear cuenta' : 'Iniciar sesión'
               )}
             </button>
           </form>
@@ -553,6 +637,8 @@ function Login() {
                   Regístrate aquí
                 </span>
               </>
+            ) : mode === 'enroll' ? (
+              <span style={styles.link} onClick={async () => { await supabase.auth.signOut(); setEnrollmentUserId(null); setMode('login'); }}>Salir y cambiar de cuenta</span>
             ) : (
               <>
                 ¿Ya tienes cuenta? {' '}
@@ -564,7 +650,7 @@ function Login() {
           </div>
 
           {/* Character decoration (only for students in signup) */}
-          {mode === 'signup' && role === 'student' && (
+          {mode !== 'login' && role === 'student' && (
             <img 
               src="/image/characters/teen/Pico/default.png" 
               alt="Pico"

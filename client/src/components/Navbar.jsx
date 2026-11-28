@@ -24,56 +24,92 @@ function Navbar({ autoHide = false, scrollBehavior = null }) {
   });
 
   useEffect(() => {
-    async function fetchUserName() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        // First check if user is a teacher or student
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single();
-        
-        if (profile?.role === 'student') {
-          // Fetch from students table for students
-          const { data: student } = await supabase
+    let cancelled = false;
+
+    async function loadNavbarIdentity() {
+      try {
+        // 1. Verify authenticated identity.
+        const {
+          data: { user: authUser },
+          error: userError
+        } = await supabase.auth.getUser();
+
+        if (userError || !authUser) {
+          throw new Error('No se pudo verificar la identidad.');
+        }
+
+        // 2. Verify Aula Nativa membership.
+        const {
+          data: memberships,
+          error: membershipError
+        } = await supabase.rpc('aula_get_my_membership');
+
+        if (membershipError) throw membershipError;
+
+        if (
+          !Array.isArray(memberships) ||
+          memberships.length !== 1
+        ) {
+          throw new Error('Pertenencia a Aula Nativa no válida.');
+        }
+
+        const membership = memberships[0];
+
+        if (
+          membership.user_id !== authUser.id ||
+          !['student', 'teacher'].includes(membership.role)
+        ) {
+          throw new Error('Pertenencia o rol no autorizado.');
+        }
+
+        // 3. Resolve display name.
+        let displayName = '';
+
+        if (membership.role === 'student') {
+          const {
+            data: student,
+            error: studentError
+          } = await supabase
             .from('students')
             .select('name')
-            .eq('user_id', user.id)
+            .eq('user_id', authUser.id)
             .single();
-          
-          // Show only first name for privacy
-          const firstName = student?.name?.split(' ')[0] || 'Estudiante';
-          setUserName(firstName);
-        } else if (profile?.role === 'teacher') {
-          // For teachers, you could either:
-          // Option A: Use email prefix
-          const emailName = user.email?.split('@')[0] || 'Profesor';
-          setUserName(emailName);
-          
-          // Option B: Or add a teachers table with names later
-          // For now, we'll use email prefix
+
+          if (studentError) throw studentError;
+
+          displayName =
+            student?.name?.trim().split(/\s+/)[0] ||
+            'Estudiante';
+
+        } else {
+          displayName =
+            authUser.email?.split('@')[0] ||
+            'Profesor';
         }
+
+        // 4. Update state only while mounted.
+        if (cancelled) return;
+
+        setUserName(displayName);
+        setRole(membership.role);
+        setUser(authUser);
+
+      } catch (error) {
+        if (cancelled) return;
+
+        console.error('Error loading navbar identity:', error);
+
+        setUser(null);
+        setRole(null);
+        setUserName('');
       }
     }
-    fetchUserName();
-  }, []);
 
-  useEffect(() => {
-    async function fetchUser() {
-      const { data } = await supabase.auth.getUser();
-      setUser(data.user);
+    loadNavbarIdentity();
 
-      if (data.user) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", data.user.id)
-          .single();
-        setRole(profile?.role);
-      }
-    }
-    fetchUser();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleLogout = async () => {
@@ -81,7 +117,9 @@ function Navbar({ autoHide = false, scrollBehavior = null }) {
     navigate("/");
   };
 
-  if (!user) return null;
+  if (!user || !['student', 'teacher'].includes(role)) {
+    return null;
+  }
 
   const styles = {
     header: {
