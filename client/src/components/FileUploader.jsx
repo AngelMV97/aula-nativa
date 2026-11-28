@@ -137,8 +137,21 @@ function FileUploader({ onUploadSuccess }) {
     setMessage({ type: "", text: "" });
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("No autenticado");
+      const {
+        data: { session },
+        error: sessionError,
+      } = await supabase.auth.getSession();
+
+      if (sessionError || !session?.access_token) {
+        throw new Error("Sesión no disponible. Inicia sesión nuevamente.");
+      }
+
+      const { data: { user }, error: userError } =
+        await supabase.auth.getUser();
+
+      if (userError || !user || user.id !== session.user.id) {
+        throw new Error("No se pudo verificar el usuario autenticado.");
+      }
 
       const materialIds = [];
       for (const file of files) {
@@ -155,12 +168,13 @@ function FileUploader({ onUploadSuccess }) {
         const { data: material, error: insertError } = await supabase
           .from("materials")
           .insert([{
+            owner_id: user.id,
             teacher_id: user.id,
             file_name: file.name, // Keep original name for display
             storage_path: fileName, // Use sanitized name for storage
             status: "processing",
             subject: selectedSubject,
-            grade: parseInt(selectedGrade)
+            grade: parseInt(selectedGrade, 10)
           }])
           .select()
           .single();
@@ -191,6 +205,9 @@ function FileUploader({ onUploadSuccess }) {
       const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
       const resp = await fetch(`${API_BASE}/api/process-materials`, {
         method: "POST",
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: formData,
       });
 

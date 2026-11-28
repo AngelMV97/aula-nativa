@@ -18,6 +18,16 @@ const mammoth = require("mammoth");
 // OCR utilities
 const { extractTextWithOCR, hasEnoughText } = require("./utils/ocrUtils");
 
+// Suppress PDF.js TrueType font warnings
+const originalWarn = console.warn;
+console.warn = function(...args) {
+  const message = args[0]?.toString() || '';
+  if (message.includes('TT: undefined function')) {
+    return; // Suppress TrueType warnings
+  }
+  originalWarn.apply(console, args);
+};
+
 // Environment variable checks
 const required = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"];
 const missing = required.filter((k) => !process.env[k]);
@@ -38,6 +48,27 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 200 * 1024 * 1024 } });
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+// Middleware for authentication and material ownership
+const { createRequireAuth } = require("./middleware/auth");
+
+const requireAuth = createRequireAuth(supabase);
+
+const {
+  createRequireMaterialOwner,
+} = require("./middleware/materialAccess");
+
+const requireMaterialOwnerFromParams =
+  createRequireMaterialOwner(
+    supabase,
+    (req) => req.params.materialId
+  );
+
+const requireMaterialOwnerFromBody =
+  createRequireMaterialOwner(
+    supabase,
+    (req) => req.body?.materialId
+  );
 
 // mount analytics router (statistics endpoints)
 const analyticsRouter = require("./analytics")(supabase);
