@@ -1,3 +1,13 @@
 node_modules
 client/node_modules
 server/node_modules
+
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Private security audit artifacts
+/identity-references.txt
+/storage-references.txt
