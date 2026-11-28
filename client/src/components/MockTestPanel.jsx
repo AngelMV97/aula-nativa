@@ -310,15 +310,33 @@ export default function MockTestPanel({ session }) {
         ...(await getAuthHeader())
       };
 
+      // Update loading message with progress indicator
+      setLoading(true);
+      const loadingMessages = [
+        "Generando preguntas estilo ICFES... 🎯",
+        "Creando ejercicios de análisis... 📝",
+        "Preparando simulacro de alta calidad... ⚡",
+        "Casi listo, últimas preguntas... ✨"
+      ];
+
+      let messageIndex = 0;
+      const messageInterval = setInterval(() => {
+        messageIndex = (messageIndex + 1) % loadingMessages.length;
+        // Update loading state (if you have a loading message state, update it here)
+      }, 3000);
+
       const resp = await fetch(`${API_BASE}/api/mocktest/generate`, {
         method: "POST",
         headers,
         body: JSON.stringify({
           area: selectedArea.name,
           sessionId: sessionId,
-          questionCount: 20
+          questionCount: 20,
+          batchSize: 5 // Generate in batches of 5 questions
         })
       });
+
+      clearInterval(messageInterval);
 
       if (!resp.ok) {
         const errorText = await resp.text();

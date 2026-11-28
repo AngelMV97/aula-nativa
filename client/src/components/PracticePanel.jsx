@@ -131,7 +131,7 @@ const getCharacterForSubject = (subject, grade = null) => {
     // 10. Religión and Filosofía → Tuko (oso de anteojos)
     else if (
       subjectLower.includes("religión") ||
-      subjectLower.includes("religion") ||
+      subjectLower.includes("religio") ||
       subjectLower.includes("filosofía") ||
       subjectLower.includes("filosofia")
     ) {
@@ -432,7 +432,13 @@ export default function PracticePanel({ session }) {
         },
         onCancel: () => {
           setShowModal(false);
-          generateExercises();
+          // Reset to initial state to show "Generar Ejercicios" button
+          setExercises([]);
+          setCurrentExerciseIndex(0);
+          setSubmitted(false);
+          setFeedback(null);
+          setShowProgress(false);
+          setCharacterState('default');
         }
       });
       setShowModal(true);
@@ -1067,7 +1073,13 @@ export default function PracticePanel({ session }) {
       {/* Completion Modal */}
       <Modal
         isOpen={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={() => {
+          if (modalConfig.onCancel) {
+            modalConfig.onCancel();
+          } else {
+            setShowModal(false);
+          }
+        }}
         onConfirm={() => {
           if (modalConfig.onConfirm) modalConfig.onConfirm();
         }}

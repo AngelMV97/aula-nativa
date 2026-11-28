@@ -3,6 +3,10 @@ import { useState, useEffect, useRef } from "react";
 import { logEvent } from "../utils/analyticsClient";
 import { supabase } from "../supabaseClient";
 import { useIsMobile } from "../hooks/useMediaQuery";
+import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:3001";
 
@@ -210,15 +214,22 @@ async function getAuthHeader() {
 
 function ChatBox({ session, onSessionChange }) {
   const [messages, setMessages] = useState([
-    { sender: "assistant", text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?" },
+    { sender: "assistant", text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?", isComplete: true },
   ]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [currentSessionId, setCurrentSessionId] = useState(session?.id || null);
   const [userGrade, setUserGrade] = useState(null);
   const [gradeLoading, setGradeLoading] = useState(true);
+  const [typingMessageIndex, setTypingMessageIndex] = useState(null);
+  const [displayedText, setDisplayedText] = useState("");
   const messagesEndRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const shouldAutoScrollRef = useRef(true); // Track if we should auto-scroll during typing
   const isMobile = useIsMobile();
+  const typingIntervalRef = useRef(null);
+  const isUserScrollingRef = useRef(false);
+  const scrollTimeoutRef = useRef(null);
 
   const character = getCharacterForSubject(session?.subject, userGrade);
 
@@ -248,14 +259,117 @@ function ChatBox({ session, onSessionChange }) {
     loadGrade();
   }, []);
 
-  // Auto-scroll to bottom when new messages arrive
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  // Typing animation effect
+  useEffect(() => {
+    if (typingMessageIndex !== null) {
+      const message = messages[typingMessageIndex];
+      if (!message || message.isComplete) {
+        setTypingMessageIndex(null);
+        return;
+      }
+
+      const fullText = message.text;
+      let currentIndex = 0;
+
+      // Clear any existing interval
+      if (typingIntervalRef.current) {
+        clearInterval(typingIntervalRef.current);
+      }
+
+      // Start with first few characters immediately to reduce perceived delay
+      const initialChars = Math.min(5, fullText.length);
+      currentIndex = initialChars;
+      setDisplayedText(fullText.slice(0, initialChars));
+
+      typingIntervalRef.current = setInterval(() => {
+        if (currentIndex < fullText.length) {
+          // Type 2-3 characters at a time for natural speed
+          const charsToAdd = Math.min(2 + Math.floor(Math.random() * 2), fullText.length - currentIndex);
+          currentIndex += charsToAdd;
+          setDisplayedText(fullText.slice(0, currentIndex));
+
+          // Scroll during typing if auto-scroll is enabled
+          if (shouldAutoScrollRef.current && scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+          }
+        } else {
+          // Typing complete
+          clearInterval(typingIntervalRef.current);
+          typingIntervalRef.current = null;
+
+          // Mark message as complete - this triggers ReactMarkdown with LaTeX rendering
+          setMessages(prev => prev.map((msg, idx) =>
+            idx === typingMessageIndex ? { ...msg, isComplete: true } : msg
+          ));
+          setTypingMessageIndex(null);
+        }
+      }, 30); // 30ms per update = ~33 chars/second
+
+      return () => {
+        if (typingIntervalRef.current) {
+          clearInterval(typingIntervalRef.current);
+        }
+      };
+    }
+  }, [typingMessageIndex, messages]);
+
+  // Scroll to bottom when messages change and are complete
+  useEffect(() => {
+    const lastMessage = messages[messages.length - 1];
+
+    // Scroll for user messages immediately
+    if (lastMessage?.sender === "student" && scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+      return;
+    }
+
+    // For assistant messages: scroll after typing completes and KaTeX renders
+    if (lastMessage?.sender === "assistant" && lastMessage?.isComplete && shouldAutoScrollRef.current) {
+      // Wait for React to render the ReactMarkdown component and KaTeX to process formulas
+      // Multiple scroll attempts to handle KaTeX rendering timing
+      setTimeout(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      }, 50);
+
+      setTimeout(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      }, 150);
+
+      setTimeout(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+        }
+      }, 300);
+    }
+  }, [messages]);
+
+  // Track user scrolling to prevent auto-scroll during manual scrolling
+  const handleScroll = (e) => {
+    const element = e.target;
+    const isAtBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 50;
+
+    // If user scrolls up during typing, stop auto-scrolling
+    if (typingMessageIndex !== null && !isAtBottom) {
+      shouldAutoScrollRef.current = false;
+    }
+
+    // User is manually scrolling
+    isUserScrollingRef.current = !isAtBottom;
+
+    // Clear timeout and reset after user stops scrolling
+    if (scrollTimeoutRef.current) {
+      clearTimeout(scrollTimeoutRef.current);
+    }
+    scrollTimeoutRef.current = setTimeout(() => {
+      isUserScrollingRef.current = false;
+    }, 1000);
   };
 
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+
 
   // Load messages when session changes
   useEffect(() => {
@@ -329,7 +443,30 @@ function ChatBox({ session, onSessionChange }) {
   }
 
   function pushMessage(msg) {
-    setMessages((prev) => [...prev, msg]);
+    const isAssistant = msg.sender === "assistant";
+    const newMessage = {
+      ...msg,
+      isComplete: !isAssistant // Student messages show immediately
+    };
+
+    setMessages((prev) => [...prev, newMessage]);
+
+    // Trigger typing animation for assistant messages
+    if (isAssistant) {
+      // Reset auto-scroll flag for new message if user is at bottom
+      if (scrollContainerRef.current) {
+        const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
+        const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
+        shouldAutoScrollRef.current = isAtBottom;
+      }
+
+      setMessages((prev) => {
+        const newIndex = prev.length - 1;
+        setTypingMessageIndex(newIndex);
+        setDisplayedText("");
+        return prev;
+      });
+    }
   }
 
   async function callAssistant(question) {
@@ -356,9 +493,10 @@ function ChatBox({ session, onSessionChange }) {
     try {
       const headers = { "Content-Type": "application/json", ...(await getAuthHeader()) };
 
-      // Include session subject in the query for better context
+      // Include session ID and subject for conversation context and material filtering
       const requestBody = { 
         question,
+        sessionId: session?.id,
         subject: session?.subject
       };
 
@@ -423,7 +561,7 @@ function ChatBox({ session, onSessionChange }) {
   };
 
   const handleSuggestionClick = async (suggestion) => {
-    pushMessage({ sender: "student", text: suggestion });
+    // Don't push message here - callAssistant will do it
     await callAssistant(suggestion);
     try {
       const { data } = await supabase.auth.getSession();
@@ -470,12 +608,11 @@ function ChatBox({ session, onSessionChange }) {
 
   return (
     <div style={{ 
-      height: "100%",
+      height: "100vh",
       display: "flex",
       flexDirection: "column",
       background: "linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)",
-      paddingTop: "60px", // Prevent content from being hidden by fixed navbar
-      marginTop: "-60px" // Compensate to maintain full height
+      overflow: "hidden"
     }}>
       {/* Header with Character */}
       <div style={{
@@ -559,15 +696,19 @@ function ChatBox({ session, onSessionChange }) {
       </div>
 
       {/* Messages Container - SCROLLABLE */}
-      <div style={{
-        flex: 1,
-        overflowY: "auto",
-        overflowX: "hidden",
-        padding: isMobile ? "0.5rem 0.7rem" : "2rem 1rem"
-      }}>
+      <div
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          overflowX: "hidden"
+        }}
+      >
         <div style={{
           maxWidth: "900px",
-          margin: "0 auto"
+          margin: "0 auto",
+          padding: isMobile ? "0.5rem 0.7rem 2rem 0.7rem" : "2rem 1rem 2rem 1rem"
         }}>
           {messages.map((msg, index) => (
             <div 
@@ -622,15 +763,38 @@ function ChatBox({ session, onSessionChange }) {
                 boxShadow: msg.sender === "student"
                   ? "0 4px 12px rgba(25, 118, 210, 0.3)"
                   : "0 2px 8px rgba(0,0,0,0.1)",
-                whiteSpace: "pre-wrap",
                 wordBreak: "break-word",
                 fontSize: isMobile ? "14px" : "15px",
                 lineHeight: "1.6"
               }}>
-                {msg.text}
+                {msg.sender === "student" ? (
+                  <div style={{ whiteSpace: "pre-wrap" }}>{msg.text}</div>
+                ) : (
+                  // Render formulas during typing with displayedText
+                  <ReactMarkdown
+                    remarkPlugins={[remarkMath]}
+                    rehypePlugins={[rehypeKatex]}
+                    components={{
+                      p: ({node, ...props}) => <p style={{margin: '0.5em 0'}} {...props} />,
+                      strong: ({node, ...props}) => <strong style={{fontWeight: 700, color: character.color}} {...props} />,
+                      em: ({node, ...props}) => <em style={{fontStyle: 'italic', color: '#555'}} {...props} />,
+                      code: ({node, inline, ...props}) => inline ? (
+                        <code style={{background: '#f5f5f5', padding: '2px 6px', borderRadius: '4px', fontSize: '0.9em', fontFamily: 'monospace'}} {...props} />
+                      ) : (
+                        <pre style={{background: '#f5f5f5', padding: '1em', borderRadius: '8px', overflow: 'auto'}}>
+                          <code style={{fontFamily: 'monospace', fontSize: '0.9em'}} {...props} />
+                        </pre>
+                      ),
+                      ul: ({node, ...props}) => <ul style={{marginLeft: '1.5em', marginTop: '0.5em'}} {...props} />,
+                      ol: ({node, ...props}) => <ol style={{marginLeft: '1.5em', marginTop: '0.5em'}} {...props} />,
+                    }}
+                  >
+                    {index === typingMessageIndex && !msg.isComplete ? displayedText : msg.text}
+                  </ReactMarkdown>
+                )}
 
-                {/* Suggestions */}
-                {msg.sender === "assistant" && msg.meta?.suggestions?.length > 0 && (
+                {/* Suggestions - only show when typing is complete */}
+                {msg.sender === "assistant" && msg.isComplete && msg.meta?.suggestions?.length > 0 && (
                   <div style={{ 
                     marginTop: "1rem",
                     paddingTop: "1rem",
@@ -766,92 +930,94 @@ function ChatBox({ session, onSessionChange }) {
             </div>
           )}
           
-          <div ref={messagesEndRef} />
+          <div ref={messagesEndRef} style={{ height: "1px" }} />
         </div>
-      </div>
 
-      {/* Input Area - FIXED AT BOTTOM */}
-      <div style={{
-        background: "white",
-        borderTop: "1px solid #e0e0e0",
-        boxShadow: "0 -2px 8px rgba(0,0,0,0.05)",
-        flexShrink: 0
-      }}>
+        {/* Input Area - STICKY AT BOTTOM */}
         <div style={{
-          maxWidth: "900px",
-          margin: "0 auto",
-          padding: isMobile ? "1rem" : "1.5rem 2rem"
+          position: "sticky",
+          bottom: 0,
+          left: 0,
+          right: 0,
+          background: "linear-gradient(to top, #f5f7fa 70%, transparent)",
+          padding: "4.2rem 1rem",
+          paddingTop: "2rem"
         }}>
-          <form onSubmit={handleSend} style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-            <input
-              type="text"
-              value={input}
-              placeholder={currentSessionId ? "Escribe tu pregunta..." : "Crea una conversación para comenzar"}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={loading || !currentSessionId}
-              style={{
-                flex: 1,
-                padding: isMobile ? "0.75rem 1rem" : "1rem 1.25rem",
-                borderRadius: "24px",
-                border: "2px solid #e0e0e0",
-                fontSize: "15px",
-                outline: "none",
-                transition: "all 0.3s ease",
-                background: (!currentSessionId || loading) ? "#f5f5f5" : "white"
-              }}
-              onFocus={(e) => e.target.style.borderColor = character.color}
-              onBlur={(e) => e.target.style.borderColor = "#e0e0e0"}
-            />
-            <button 
-              type="submit" 
-              disabled={loading || !currentSessionId || !input.trim()}
-              style={{
-                padding: isMobile ? "0.75rem 1.5rem" : "1rem 2rem",
-                background: (loading || !currentSessionId || !input.trim())
-                  ? "#ccc"
-                  : `linear-gradient(135deg, ${character.color}, ${character.color}dd)`,
-                color: "white",
-                border: "none",
-                borderRadius: "24px",
-                fontSize: "15px",
-                fontWeight: "600",
-                cursor: (loading || !currentSessionId || !input.trim()) ? "not-allowed" : "pointer",
-                transition: "all 0.3s ease",
-                boxShadow: (loading || !currentSessionId || !input.trim())
-                  ? "none"
-                  : `0 4px 12px ${character.color}40`,
-                minWidth: isMobile ? "80px" : "100px"
-              }}
-              onMouseEnter={(e) => {
-                if (!loading && currentSessionId && input.trim()) {
-                  e.target.style.transform = "translateY(-2px)";
-                  e.target.style.boxShadow = `0 6px 16px ${character.color}60`;
-                }
-              }}
-              onMouseLeave={(e) => {
-                e.target.style.transform = "translateY(0)";
-                e.target.style.boxShadow = `0 4px 12px ${character.color}40`;
-              }}
-            >
-              {loading ? "..." : "Enviar"}
-            </button>
-          </form>
-          
-          {!currentSessionId && (
-            <div style={{ 
-              marginTop: "0.75rem", 
-              fontSize: "13px", 
-              color: "#7f8c8d", 
-              textAlign: "center",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: "0.5rem"
-            }}>
-              <span>ℹ️</span>
-              <span>Crea una nueva conversación desde el menú lateral para comenzar</span>
-            </div>
-          )}
+          <div style={{
+            maxWidth: "900px",
+            margin: "0 auto"
+          }}>
+            <form onSubmit={handleSend} style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
+              <input
+                type="text"
+                value={input}
+                placeholder={currentSessionId ? "Escribe tu pregunta..." : "Crea una conversación para comenzar"}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={loading || !currentSessionId}
+                style={{
+                  flex: 1,
+                  padding: isMobile ? "0.75rem 1rem" : "1rem 1.25rem",
+                  borderRadius: "24px",
+                  border: "2px solid #e0e0e0",
+                  fontSize: "15px",
+                  outline: "none",
+                  transition: "all 0.3s ease",
+                  background: (!currentSessionId || loading) ? "#f5f5f5" : "white"
+                }}
+                onFocus={(e) => e.target.style.borderColor = character.color}
+                onBlur={(e) => e.target.style.borderColor = "#e0e0e0"}
+              />
+              <button
+                type="submit"
+                disabled={loading || !currentSessionId || !input.trim()}
+                style={{
+                  padding: isMobile ? "0.75rem 1.5rem" : "1rem 2rem",
+                  background: (loading || !currentSessionId || !input.trim())
+                    ? "#ccc"
+                    : `linear-gradient(135deg, ${character.color}, ${character.color}dd)`,
+                  color: "white",
+                  border: "none",
+                  borderRadius: "24px",
+                  fontSize: "15px",
+                  fontWeight: "600",
+                  cursor: (loading || !currentSessionId || !input.trim()) ? "not-allowed" : "pointer",
+                  transition: "all 0.3s ease",
+                  boxShadow: (loading || !currentSessionId || !input.trim())
+                    ? "none"
+                    : `0 4px 12px ${character.color}40`,
+                  minWidth: isMobile ? "80px" : "100px"
+                }}
+                onMouseEnter={(e) => {
+                  if (!loading && currentSessionId && input.trim()) {
+                    e.target.style.transform = "translateY(-2px)";
+                    e.target.style.boxShadow = `0 6px 16px ${character.color}60`;
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  e.target.style.transform = "translateY(0)";
+                  e.target.style.boxShadow = `0 4px 12px ${character.color}40`;
+                }}
+              >
+                {loading ? "..." : "Enviar"}
+              </button>
+            </form>
+
+            {!currentSessionId && (
+              <div style={{
+                marginTop: "0.75rem",
+                fontSize: "13px",
+                color: "#7f8c8d",
+                textAlign: "center",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "0.5rem"
+              }}>
+                <span>ℹ️</span>
+                <span>Crea una nueva conversación desde el menú lateral para comenzar</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
