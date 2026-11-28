@@ -183,7 +183,7 @@ npm run dev
    ```sql
    create extension if not exists vector;
    ```
-3. Ejecutar el schema SQL (ver `AulaNativa_schema.png` para estructura completa)
+3. Configurar el esquema de base de datos de Aula Nativa. Las migraciones SQL versionadas y las instrucciones de inicialización se encuentran pendientes de consolidación.
 4. Configurar políticas RLS para cada tabla
 5. Verificar que no haya errores o warnings en el Dashboard de Supabase
 
@@ -346,10 +346,12 @@ VITE_API_URL=https://tu-api.com
 
 ## 📚 Documentación Adicional
 
-- **Esquema de Base de Datos**: Ver `AulaNativa_schema.png`
-- **Estructura del Proyecto**: Ver `estructura_proyecto.md`
-- **Mejoras UX/UI**: Ver `UX-UI-Improvements.md`
-- **Issues Resueltos**: Ver `MEN_ISSUES_FIXED.md`
+- **Estructura del Proyecto**: Ver [estructura del proyecto](estructura_proyecto.md).
+- **Mejoras UX/UI**: Ver [registro de mejoras UX/UI](UX-UI-Improvements.md).
+- **Retroalimentación y mejoras del MEN**: Ver [registro de mejoras y validaciones](docs/development/MEN_FEEDBACK_AND_IMPROVEMENTS.md).
+- **Protección de datos personales**: Ver [registro de obligaciones y preparación para el lanzamiento](docs/development/PRIVACY_AND_DATA_PROTECTION_READINESS.md).
+- **Memoria y contexto del asistente**: Ver [protocolo de verificación](docs/testing/ASSISTANT_MEMORY_VERIFICATION.md).
+- **Validación pedagógica del asistente**: Ver [banco de pruebas pedagógicas](docs/testing/ASSISTANT_TEST_PROMPTS.md).
 
 ## 🧪 Testing
 
