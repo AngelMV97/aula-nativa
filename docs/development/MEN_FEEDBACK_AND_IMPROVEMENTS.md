@@ -34,7 +34,7 @@ de la experiencia educativa:
 Las modificaciones asociadas fueron incorporadas al historial
 local del proyecto mediante el commit:
 
-`7cbd8f4`
+`2f6019a`
 
 AN-S0.4-C2-B5-E3-D3-G3-C3-B —
 Consolidate AI assistant, practice and mock test improvements.
@@ -629,7 +629,7 @@ Consultar el registro de resultados de:
 
 ### 7.4. Evidencias técnicas disponibles
 
-Durante la consolidación del commit `7cbd8f4`
+Durante la consolidación del commit `2f6019a`
 se registraron las siguientes comprobaciones:
 
 | Comprobación | Resultado |
