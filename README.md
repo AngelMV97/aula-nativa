@@ -353,6 +353,34 @@ VITE_API_URL=https://tu-api.com
 - **Memoria y contexto del asistente**: Ver [protocolo de verificación](docs/testing/ASSISTANT_MEMORY_VERIFICATION.md).
 - **Validación pedagógica del asistente**: Ver [banco de pruebas pedagógicas](docs/testing/ASSISTANT_TEST_PROMPTS.md).
 
+### Database documentation
+
+Aula Nativa maintains a reconstructed and version-controlled
+database baseline, validated in an isolated Supabase environment.
+
+- [Database inventory](docs/database/DATABASE_INVENTORY.md)
+- [Database baseline](docs/database/DATABASE_BASELINE.md)
+- [Shared infrastructure](docs/database/SHARED_INFRASTRUCTURE.md)
+- [Database validation](docs/database/DATABASE_VALIDATION.md)
+- [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md)
+- [Migration strategy](docs/database/MIGRATION_STRATEGY.md)
+
+Application migrations are maintained in
+[`supabase/migrations/`](supabase/migrations/).
+
+Shared authentication and storage reconstruction scripts are maintained
+separately in
+[`supabase/shared-infrastructure/`](supabase/shared-infrastructure/).
+
+The reconstructed baseline passed 81 functional fidelity tests
+in an isolated environment.
+
+These results establish baseline fidelity, not production security
+readiness. Identified security findings remain subject to remediation.
+
+The reconstructed baseline must not be automatically applied to the
+existing remote Supabase project.
+
 ## 🧪 Testing
 
 ```bash
