@@ -364,6 +364,7 @@ database baseline, validated in an isolated Supabase environment.
 - [Database validation](docs/database/DATABASE_VALIDATION.md)
 - [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md)
 - [Migration strategy](docs/database/MIGRATION_STRATEGY.md)
+- [Database authorization](docs/database/DATABASE_AUTHORIZATION.md)
 
 Application migrations are maintained in
 [`supabase/migrations/`](supabase/migrations/).
@@ -380,6 +381,18 @@ readiness. Identified security findings remain subject to remediation.
 
 The reconstructed baseline must not be automatically applied to the
 existing remote Supabase project.
+
+#### Database security remediation status
+
+- Versioned database baseline: 81/81 isolated fidelity tests passed.
+- G3-F1 — Identity and Role Authorization: seven incremental migrations locally validated.
+- G3-F1 validation: 125/125 functional scenarios and 15/15 structural and scope preservation checks passed.
+- Remote deployment of G3-F1: pending.
+- Production security readiness: NOT READY.
+
+Material authorization, Storage security, least-privilege grants, trusted data integrity and coordinated application security remediation remain in progress.
+
+See [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md) for outstanding requirements.
 
 ## 🧪 Testing
 

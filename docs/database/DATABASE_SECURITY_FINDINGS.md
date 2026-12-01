@@ -5,10 +5,10 @@
 | Field | Value |
 |---|---|
 | Project | Aula Nativa |
-| Stage | G3-E1 / G3-E3 / G3-E4-C |
-| Reference date | 2026-11-29 |
+| Stage | G3-E1 / G3-E3 / G3-E4-C / G3-F1 |
+| Reference date | 2026-11-30 |
 | Assessment scope | Database and shared infrastructure |
-| Remediation status | OPEN |
+| Remediation status | OPEN — PARTIAL LOCAL REMEDIATION |
 | Production security readiness | NOT READY |
 
 ## 2. Purpose
@@ -69,7 +69,16 @@ Severity assignments represent the current internal engineering assessment.
 
 ### 4.3 Remediation status
 
-All findings in this document remain OPEN unless explicitly marked otherwise following implementation and regression validation.
+| Status | Meaning |
+|---|---|
+| OPEN | Remediation remains pending. |
+| PARTIALLY MITIGATED (LOCAL) | Relevant controls have been implemented and validated locally, but additional remediation is required. |
+| MITIGATED (LOCAL) | The defined finding scope has been remediated and validated in the isolated environment. |
+| CLOSED | Remediation has been completed, deployed where applicable and independently verified. |
+
+Local remediation does not establish remote remediation.
+
+Findings remain open at the production level until the corresponding deployment and verification requirements have been satisfied.
 
 ## 5. Findings register
 
@@ -83,9 +92,9 @@ All findings in this document remain OPEN unless explicitly marked otherwise fol
 | DB-OBS06 | Overly permissive Storage read policy | CRITICAL | CONFIRMED | OPEN |
 | DB-OBS07 | Storage upload authorization insufficiently restricted | HIGH | CONFIRMED / PROVISIONAL | OPEN |
 | DB-OBS08 | Material visibility not consistently enforced | HIGH | CONFIRMED | OPEN |
-| DB-OBS09 | Application membership not consistently enforced | HIGH | CONFIRMED | OPEN |
-| DB-OBS10 | Insufficient teacher authorization boundaries | HIGH | CONFIRMED / STATIC | OPEN |
-| DB-OBS11 | Client-controlled leaderboard integrity | HIGH | CONFIRMED | OPEN |
+| DB-OBS09 | Application membership not consistently enforced | HIGH | CONFIRMED | PARTIALLY MITIGATED (LOCAL) |
+| DB-OBS10 | Insufficient teacher authorization boundaries | HIGH | CONFIRMED / STATIC | PARTIALLY MITIGATED (LOCAL) |
+| DB-OBS11 | Client-controlled leaderboard integrity | HIGH | CONFIRMED | PARTIALLY MITIGATED (LOCAL) |
 | DB-OBS12 | Client-controlled assistant message authorship | HIGH | CONFIRMED | OPEN |
 | DB-OBS13 | Broad Kuneo function execution privileges | HIGH | STATIC | OPEN |
 
@@ -465,6 +474,35 @@ These failures represent repeated evidence for several underlying findings, not 
 
 The functional test suite was not an exhaustive security assessment.
 
+### 7.4 G3-F1 — Local authorization remediation
+
+G3-F1 implemented seven incremental application authorization migrations.
+
+The isolated validation completed:
+
+- 115/115 individual functional scenarios.
+- 10/10 integrated authorization scenarios.
+- 8/8 structural regression checks.
+- 7/7 scope preservation checks.
+
+Combined validation result: 140/140 PASS.
+
+| Finding | Local remediation evidence | Remaining requirements |
+|---|---|---|
+| DB-OBS09 | Membership-based authorization helpers, resource policies and integrated enrollment regression | Material authorization, Storage authorization and backend enforcement |
+| DB-OBS10 | Membership-based teacher authorization, explicit student relationships, gradebook ownership and private activity policies | Backend authorization, aggregate analytics and ownership integrity |
+| DB-OBS11 | Removal of direct client leaderboard write policies | Relation privileges, trusted score calculation and submission integrity |
+
+Equivalent G3-F1 functional scenarios confirmed corrections to the behaviors originally observed in F06-T16, F06-T17 and F06-T21.
+
+The original baseline evidence remains unchanged. These original test identifiers were not rerun literally as a separate suite.
+
+The remaining eleven original failed security expectations require further remediation or classification.
+
+No finding is considered closed in production.
+
+Detailed authorization requirements and validation limitations are maintained in [Database authorization](DATABASE_AUTHORIZATION.md).
+
 ## 8. Proposed remediation sequence
 
 | Priority | Remediation area | Related findings |
@@ -499,11 +537,17 @@ Remote verification must be recorded separately following an authorized deployme
 
 ## 10. Production readiness decision
 
-The reconstructed baseline is not approved for production release.
+The reconstructed baseline and the current isolated remediation state are not approved for production release.
 
-The identified confidentiality, authorization, privilege and data integrity deficiencies remain unresolved.
+G3-F1 has established and validated the initial application identity and role authorization foundation.
 
-The successful baseline reconstruction establishes a reliable starting point for security remediation, not a secure final configuration.
+The relevant membership, teacher authorization and direct leaderboard write deficiencies have been partially mitigated in the isolated environment.
+
+Critical Storage confidentiality deficiencies and outstanding material authorization, privilege, backend authorization and data integrity requirements remain unresolved.
+
+The successful G3-F1 validation does not establish remote remediation or complete application security.
+
+Production release remains blocked until the remaining security requirements have been implemented, validated and deployed through an explicitly authorized procedure.
 
 ## 11. Related documentation
 
@@ -512,3 +556,4 @@ The successful baseline reconstruction establishes a reliable starting point for
 - [Shared infrastructure](SHARED_INFRASTRUCTURE.md)
 - [Database validation](DATABASE_VALIDATION.md)
 - [Migration strategy](MIGRATION_STRATEGY.md)
+- [Database authorization](DATABASE_AUTHORIZATION.md)

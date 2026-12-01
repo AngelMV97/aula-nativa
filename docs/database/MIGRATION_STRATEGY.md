@@ -412,6 +412,26 @@ Versioning does not imply remote deployment.
 
 Local security remediation does not imply remote security remediation.
 
+### G3-F1 migration status
+
+| Migration version | Responsibility | Local status | Remote status |
+|---|---|---|---|
+| 20261130000100 | Authorization helpers | VALIDATED | NOT DEPLOYED |
+| 20261130000200 | Profiles and students | VALIDATED | NOT DEPLOYED |
+| 20261130000300 | Chat authorization | VALIDATED | NOT DEPLOYED |
+| 20261130000400 | Learning authorization | VALIDATED | NOT DEPLOYED |
+| 20261130000500 | Grades and activity | VALIDATED | NOT DEPLOYED |
+| 20261130000600 | Leaderboard authorization | VALIDATED | NOT DEPLOYED |
+| 20261130000700 | Enrollment consistency | VALIDATED | NOT DEPLOYED |
+
+All seven migrations are classified as AULA-owned.
+
+Combined isolated validation result: 140/140 PASS.
+
+The migrations were applied manually to the isolated database. This status does not imply Supabase CLI migration history registration.
+
+Remote migration history reconciliation and deployment authorization remain pending.
+
 ## 19. Definition of done
 
 An incremental database change is ready for versioning when:
@@ -445,6 +465,26 @@ Detailed findings are maintained in `DATABASE_SECURITY_FINDINGS.md`.
 
 Implementation order must be established according to dependencies and validated application requirements.
 
+### Incremental security remediation roadmap
+
+| Phase | Responsibility | Status |
+|---|---|---|
+| G3-F1 | Identity and role authorization | LOCALLY VALIDATED |
+| G3-F2 | Material access authorization | PENDING |
+| G3-F3 | Storage security | PENDING |
+| G3-F4 | Least privilege and default grants | PENDING |
+| G3-F5 | Trusted data and score integrity | PENDING |
+| G3-F6 | Shared infrastructure review | PENDING |
+| G3-F7 | Security consolidation | PENDING |
+
+G3-F1 establishes authorization dependencies required by subsequent material and Storage remediation.
+
+Critical Storage confidentiality remediation remains a priority.
+
+The implementation sequence does not reduce the severity of outstanding findings.
+
+Coordinated frontend and backend changes must be validated before production deployment.
+
 ## 21. Related documentation
 
 - [Database inventory](DATABASE_INVENTORY.md)
@@ -452,3 +492,4 @@ Implementation order must be established according to dependencies and validated
 - [Shared infrastructure](SHARED_INFRASTRUCTURE.md)
 - [Database validation](DATABASE_VALIDATION.md)
 - [Database security findings](DATABASE_SECURITY_FINDINGS.md)
+- [Database authorization](DATABASE_AUTHORIZATION.md)

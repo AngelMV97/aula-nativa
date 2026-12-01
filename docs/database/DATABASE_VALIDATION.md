@@ -430,10 +430,67 @@ The baseline is suitable as a versioned historical reference for incremental dat
 
 It must not be interpreted as authorization to deploy the existing configuration to production.
 
-## 23. Related documentation
+The baseline fidelity result remains a historical reconstruction result.
+
+Subsequent application security remediation is validated independently and must not be interpreted as part of the original 81-test baseline fidelity suite.
+
+## 23. Incremental security validation
+
+### 23.1 G3-F1 — Identity and role authorization
+
+Seven incremental authorization migrations were applied to the isolated local database.
+
+The historical baseline migrations and shared infrastructure reconstruction files remained unchanged.
+
+| Validation stage | Result |
+|---|---|
+| Authorization helpers | 10/10 PASS |
+| Profiles and students | 15/15 PASS |
+| Chat sessions and messages | 19/19 PASS |
+| Practice and mock examinations | 16/16 PASS |
+| Grades and activity | 22/22 PASS |
+| Leaderboards | 15/15 PASS |
+| Enrollment consistency | 18/18 PASS |
+| Structural regression | 8/8 PASS |
+| Integrated authorization | 10/10 PASS |
+| Scope preservation | 7/7 PASS |
+| Combined result | 140/140 PASS |
+
+### 23.2 Evidence classification
+
+| Validation category | Result |
+|---|---|
+| Historical baseline fidelity | 81/81 PASS |
+| G3-F1 individual functional validation | 115/115 PASS |
+| G3-F1 integrated functional validation | 10/10 PASS |
+| G3-F1 structural regression | 8/8 PASS |
+| G3-F1 scope preservation | 7/7 PASS |
+
+These categories represent different validation objectives.
+
+Auxiliary assertions are excluded from the scenario totals.
+
+### 23.3 Environment restoration
+
+Functional validation used synthetic fixtures within database transactions.
+
+The integrated regression confirmed restoration of the original identity relationships and application record counts after rollback.
+
+The final scope preservation checks confirmed the expected shared Auth handler, Storage policies, material policies and local vector extension configuration.
+
+### 23.4 Limitations
+
+The G3-F1 validation does not establish complete production security, backend authorization, Kuneo functionality or remote migration correctness.
+
+The migration sequence was applied manually to the isolated database. Supabase CLI migration lifecycle validation and remote migration history reconciliation remain pending.
+
+Detailed authorization requirements, implementation decisions and outstanding limitations are maintained in [Database authorization](DATABASE_AUTHORIZATION.md).
+
+## 24. Related documentation
 
 - [Database inventory](DATABASE_INVENTORY.md)
 - [Database baseline](DATABASE_BASELINE.md)
 - [Shared infrastructure](SHARED_INFRASTRUCTURE.md)
 - [Database security findings](DATABASE_SECURITY_FINDINGS.md)
 - [Migration strategy](MIGRATION_STRATEGY.md)
+- [Database authorization](DATABASE_AUTHORIZATION.md)
