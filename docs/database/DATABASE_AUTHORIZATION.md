@@ -174,7 +174,19 @@ Authoritative score calculation and relation-level privilege restrictions remain
 
 ### 7.7 Learning materials
 
-Material authorization is outside the implemented G3-F1 policy scope.
+Material authorization was outside the implemented G3-F1 policy scope.
+
+G3-F2 subsequently established and validated the local material
+metadata authorization foundation, including authoritative ownership,
+role-based publication, private, grade, group and community visibility,
+protected material attributes and material-group integrity.
+
+The detailed contract, implementation evidence and remaining
+limitations are maintained in
+[Material authorization](MATERIAL_AUTHORIZATION.md).
+
+Storage access and privileged backend authorization remain subject
+to subsequent remediation.
 
 The intended model includes:
 
@@ -353,6 +365,12 @@ The validation scripts were maintained outside the application repository.
 
 G3-F1 establishes the initial application identity and role authorization foundation.
 
+G3-F2 extends this foundation with locally validated material
+metadata authorization and educational relationship enforcement.
+
+See [Material authorization](MATERIAL_AUTHORIZATION.md)
+for the material-specific authorization contract and validation evidence.
+
 The relevant migrations have been applied and validated in the isolated environment.
 
 Remote deployment requires separate authorization, compatibility review, migration history reconciliation and post-deployment verification.
@@ -367,3 +385,4 @@ Production release remains blocked by the outstanding confidentiality, privilege
 - [Database security findings](DATABASE_SECURITY_FINDINGS.md)
 - [Shared infrastructure](SHARED_INFRASTRUCTURE.md)
 - [Migration strategy](MIGRATION_STRATEGY.md)
+- [Material authorization](MATERIAL_AUTHORIZATION.md)

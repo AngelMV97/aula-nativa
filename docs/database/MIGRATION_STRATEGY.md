@@ -432,6 +432,39 @@ The migrations were applied manually to the isolated database. This status does 
 
 Remote migration history reconciliation and deployment authorization remain pending.
 
+### G3-F2 migration status
+
+| Migration | Local application | Validation | Remote deployment |
+|---|---|---|---|
+| 20261202000100_aula_material_authorization_helpers.sql | APPLIED | PASS | PENDING |
+| 20261202000200_aula_material_ownership_visibility.sql | APPLIED | PASS | PENDING |
+| 20261202000300_aula_material_group_integrity.sql | APPLIED | PASS | PENDING |
+| 20261202000400_aula_material_read_policy_consistency.sql | APPLIED | PASS | PENDING |
+
+The four migrations are application-owned.
+
+The corrective migration preserves the historical
+implementation and validation sequence instead of
+rewriting previously applied migrations.
+
+The combined G3-F2 validation completed 66/66 scenarios.
+
+The migration sequence was applied manually to the
+isolated database.
+
+Supabase CLI migration history registration and remote
+migration history reconciliation remain pending.
+
+Material-specific privilege reduction was included in
+G3-F2 to prevent direct client operations outside RLS
+protection.
+
+Broader relation and default privilege remediation
+remains within G3-F4.
+
+See [Material authorization](MATERIAL_AUTHORIZATION.md)
+for implementation details and limitations.
+
 ## 19. Definition of done
 
 An incremental database change is ready for versioning when:
@@ -470,7 +503,7 @@ Implementation order must be established according to dependencies and validated
 | Phase | Responsibility | Status |
 |---|---|---|
 | G3-F1 | Identity and role authorization | LOCALLY VALIDATED |
-| G3-F2 | Material access authorization | PENDING |
+| G3-F2 | Material access authorization | LOCALLY VALIDATED |
 | G3-F3 | Storage security | PENDING |
 | G3-F4 | Least privilege and default grants | PENDING |
 | G3-F5 | Trusted data and score integrity | PENDING |
@@ -478,6 +511,10 @@ Implementation order must be established according to dependencies and validated
 | G3-F7 | Security consolidation | PENDING |
 
 G3-F1 establishes authorization dependencies required by subsequent material and Storage remediation.
+
+G3-F2 establishes the material metadata authorization
+foundation required by subsequent Storage and privileged
+backend authorization remediation.
 
 Critical Storage confidentiality remediation remains a priority.
 
@@ -493,3 +530,4 @@ Coordinated frontend and backend changes must be validated before production dep
 - [Database validation](DATABASE_VALIDATION.md)
 - [Database security findings](DATABASE_SECURITY_FINDINGS.md)
 - [Database authorization](DATABASE_AUTHORIZATION.md)
+- [Material authorization](MATERIAL_AUTHORIZATION.md)

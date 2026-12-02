@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Project | Aula Nativa |
-| Stage | G3-E1 / G3-E3 / G3-E4-C / G3-F1 |
+| Stage | G3-E1 / G3-E3 / G3-E4-C / G3-F1 / G3-F2 |
 | Reference date | 2026-11-30 |
 | Assessment scope | Database and shared infrastructure |
 | Remediation status | OPEN — PARTIAL LOCAL REMEDIATION |
@@ -91,7 +91,7 @@ Findings remain open at the production level until the corresponding deployment 
 | DB-OBS05 | Excessive default privileges | HIGH | STATIC | OPEN |
 | DB-OBS06 | Overly permissive Storage read policy | CRITICAL | CONFIRMED | OPEN |
 | DB-OBS07 | Storage upload authorization insufficiently restricted | HIGH | CONFIRMED / PROVISIONAL | OPEN |
-| DB-OBS08 | Material visibility not consistently enforced | HIGH | CONFIRMED | OPEN |
+| DB-OBS08 | Material visibility not consistently enforced | HIGH | CONFIRMED | PARTIALLY MITIGATED |
 | DB-OBS09 | Application membership not consistently enforced | HIGH | CONFIRMED | PARTIALLY MITIGATED (LOCAL) |
 | DB-OBS10 | Insufficient teacher authorization boundaries | HIGH | CONFIRMED / STATIC | PARTIALLY MITIGATED (LOCAL) |
 | DB-OBS11 | Client-controlled leaderboard integrity | HIGH | CONFIRMED | PARTIALLY MITIGATED (LOCAL) |
@@ -503,6 +503,44 @@ No finding is considered closed in production.
 
 Detailed authorization requirements and validation limitations are maintained in [Database authorization](DATABASE_AUTHORIZATION.md).
 
+### 7.5 G3-F2 — Local material authorization remediation
+
+G3-F2 implemented four incremental material authorization migrations.
+
+The migrations established:
+
+- Authoritative material ownership.
+- Role-based publication eligibility.
+- Private, grade, group and community visibility.
+- Membership-based material read and management policies.
+- Protected material attributes.
+- Material-group association integrity.
+- Material-specific least-privilege client grants.
+
+The combined G3-F2 validation completed 66/66 scenarios successfully.
+
+The integrated regression confirmed that external authenticated
+identities cannot read material metadata without Aula membership,
+and that shared material access requires the appropriate
+visibility and educational relationship conditions.
+
+Equivalent scenarios address the database read behaviors
+originally observed in F06-T19 and F06-T20.
+
+DB-OBS08 is partially mitigated in the isolated database.
+
+DB-OBS04 is additionally mitigated for the materials relation,
+but its broader relation privilege scope remains outstanding.
+
+Privileged backend material operations, RAG retrieval,
+practice retrieval and Storage access require further remediation.
+
+The corrective migration for INSERT RETURNING behavior and
+the detailed authorization contract are documented in
+[Material authorization](MATERIAL_AUTHORIZATION.md).
+
+These results do not establish remote remediation.
+
 ## 8. Proposed remediation sequence
 
 | Priority | Remediation area | Related findings |
@@ -541,6 +579,16 @@ The reconstructed baseline and the current isolated remediation state are not ap
 
 G3-F1 has established and validated the initial application identity and role authorization foundation.
 
+G3-F2 has established and validated material metadata
+authorization and material-group integrity in the isolated
+database.
+
+Material-specific client privileges have also been restricted.
+
+DB-OBS08 remains partially mitigated because equivalent
+authorization has not yet been established across privileged
+backend operations and Storage access.
+
 The relevant membership, teacher authorization and direct leaderboard write deficiencies have been partially mitigated in the isolated environment.
 
 Critical Storage confidentiality deficiencies and outstanding material authorization, privilege, backend authorization and data integrity requirements remain unresolved.
@@ -557,3 +605,4 @@ Production release remains blocked until the remaining security requirements hav
 - [Database validation](DATABASE_VALIDATION.md)
 - [Migration strategy](MIGRATION_STRATEGY.md)
 - [Database authorization](DATABASE_AUTHORIZATION.md)
+- [Material authorization](MATERIAL_AUTHORIZATION.md)

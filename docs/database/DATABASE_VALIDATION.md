@@ -486,6 +486,81 @@ The migration sequence was applied manually to the isolated database. Supabase C
 
 Detailed authorization requirements, implementation decisions and outstanding limitations are maintained in [Database authorization](DATABASE_AUTHORIZATION.md).
 
+### 23.5 G3-F2 — Material access authorization
+
+Four incremental material authorization migrations were
+applied successfully to the isolated validation database.
+
+| Validation stage | Result |
+|---|---|
+| Material authorization helpers | 16/16 PASS |
+| Material policy structure | 10/10 PASS |
+| Effective material reads | 8/8 PASS |
+| Material write authorization | 8/8 PASS |
+| Protected attributes and constraints | 7/7 PASS |
+| Material-group integrity | 7/7 PASS |
+| Membership lifecycle | 5/5 PASS |
+| Preservation and restoration | 5/5 PASS |
+| Combined result | 66/66 PASS |
+
+The integrated material access regression completed
+40/40 scenarios successfully.
+
+### 23.6 G3-F2 corrective validation
+
+The initial integrated regression stopped at E02-T01.
+
+An authorized INSERT RETURNING operation failed with
+SQLSTATE 42501.
+
+A targeted diagnostic distinguished successful insertion
+without RETURNING from failed insertion with RETURNING.
+
+The material SELECT policy was corrected to evaluate
+owner authorization directly against the candidate row.
+
+The original integrated regression was rerun without
+changing its acceptance criteria.
+
+All 40 integrated regression scenarios passed.
+
+Diagnostic executions and auxiliary assertions are excluded
+from the combined scenario totals.
+
+### 23.7 Cumulative incremental validation
+
+| Validation category | Result |
+|---|---|
+| G3-F1 incremental validation | 140/140 PASS |
+| G3-F2 incremental validation | 66/66 PASS |
+| Combined incremental validation | 206/206 PASS |
+
+Historical baseline fidelity remains a separate validation
+category with 81/81 successful scenarios.
+
+The cumulative result represents completed validation
+scenarios across the respective development stages.
+It does not represent a single full regression execution.
+
+### 23.8 G3-F2 restoration and limitations
+
+The integrated regression confirmed restoration of the
+expected synthetic identity and material record counts.
+
+The original Aula student membership, external identity
+boundary and historical teacher profile were preserved.
+
+The validation scripts remain outside the application
+repository.
+
+G3-F2 does not establish concurrent transaction integrity,
+complete backend authorization, Storage confidentiality,
+functional Kuneo regression or remote migration correctness.
+
+See [Material authorization](MATERIAL_AUTHORIZATION.md)
+for the complete material authorization contract,
+implementation decisions and remaining limitations.
+
 ## 24. Related documentation
 
 - [Database inventory](DATABASE_INVENTORY.md)
@@ -494,3 +569,4 @@ Detailed authorization requirements, implementation decisions and outstanding li
 - [Database security findings](DATABASE_SECURITY_FINDINGS.md)
 - [Migration strategy](MIGRATION_STRATEGY.md)
 - [Database authorization](DATABASE_AUTHORIZATION.md)
+- [Material authorization](MATERIAL_AUTHORIZATION.md)

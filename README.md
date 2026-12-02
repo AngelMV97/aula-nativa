@@ -386,13 +386,26 @@ existing remote Supabase project.
 
 - Versioned database baseline: 81/81 isolated fidelity tests passed.
 - G3-F1 — Identity and Role Authorization: seven incremental migrations locally validated.
-- G3-F1 validation: 125/125 functional scenarios and 15/15 structural and scope preservation checks passed.
-- Remote deployment of G3-F1: pending.
+- G3-F1 validation: 140/140 scenarios passed.
+- G3-F2 — Material Access Authorization: four incremental migrations locally validated.
+- G3-F2 validation: 66/66 scenarios passed.
+- Combined incremental security validation: 206/206 scenarios passed across development stages.
+- Remote deployment of G3-F1 and G3-F2: pending.
 - Production security readiness: NOT READY.
 
-Material authorization, Storage security, least-privilege grants, trusted data integrity and coordinated application security remediation remain in progress.
+Material metadata authorization, ownership enforcement,
+visibility rules and material-group integrity have been
+validated in the isolated database.
 
-See [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md) for outstanding requirements.
+Storage security, privileged backend authorization,
+authorized RAG retrieval, least-privilege grants and
+trusted data integrity remain subject to remediation.
+
+See [Material authorization](docs/database/MATERIAL_AUTHORIZATION.md)
+for the material-specific authorization contract.
+
+See [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md)
+for outstanding requirements.
 
 ## 🧪 Testing
 
