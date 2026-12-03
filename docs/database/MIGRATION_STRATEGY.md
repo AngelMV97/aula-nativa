@@ -564,7 +564,114 @@ The implementation sequence does not reduce the severity of outstanding findings
 
 Coordinated frontend and backend changes must be validated before production deployment.
 
-## 21. Related documentation
+## G3-F4 — Least privilege migration requirements
+
+G3-F4 established the locally validated application privilege contract.
+
+The application migrations restrict existing application relation and function privileges.
+
+The separately managed shared infrastructure script restricts explicit client default grants for future objects created by postgres in the public schema.
+
+The combined independent validation completed 133/133 scenarios.
+
+See [Database privilege authorization](DATABASE_PRIVILEGES.md) for the detailed implementation and validation results.
+
+### Future application table creation
+
+Every new application table must establish its authorization requirements within its creation transaction.
+
+The following SQL is an illustrative migration pattern, not an executable migration:
+
+```sql
+ALTER TABLE public.example
+    ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL PRIVILEGES
+ON TABLE public.example
+FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT
+ON TABLE public.example
+TO authenticated;
+```
+
+The actual migration must define the appropriate ownership, trusted backend privileges and RLS policies.
+
+Additional client operations must be explicitly justified.
+
+### Future application-facing function creation
+
+Every new application-facing function must establish explicit ownership, execution context, controlled search path and caller privileges.
+
+Illustrative privilege pattern:
+
+```sql
+ALTER FUNCTION public.example_function(uuid)
+    OWNER TO postgres;
+
+REVOKE ALL PRIVILEGES
+ON FUNCTION public.example_function(uuid)
+FROM PUBLIC, anon, authenticated, service_role;
+
+GRANT EXECUTE
+ON FUNCTION public.example_function(uuid)
+TO authenticated, service_role;
+```
+
+The final execution grants must correspond to the intended callers.
+
+SECURITY DEFINER must be used only when required by the authorization design.
+
+### Future internal trigger function creation
+
+Internal trigger functions must not expose unnecessary direct execution privileges.
+
+Illustrative privilege pattern:
+
+```sql
+ALTER FUNCTION public.example_trigger_function()
+    OWNER TO postgres;
+
+REVOKE ALL PRIVILEGES
+ON FUNCTION public.example_trigger_function()
+FROM PUBLIC, anon, authenticated, service_role;
+```
+
+The associated trigger must be created and functionally validated within the intended migration sequence.
+
+### Default privilege limitations
+
+Schema-specific default privilege restrictions do not eliminate PostgreSQL's built-in global PUBLIC execution privilege for new functions.
+
+Explicit function privilege revocation remains mandatory.
+
+Default privileges are specific to the object creator and object category.
+
+Migration authors must not assume that restrictions established for postgres also apply to objects created by supabase_admin or other roles.
+
+### Shared infrastructure restrictions
+
+The script 04_public_default_privileges.sql must remain separate from ordinary application migrations.
+
+Remote execution requires:
+
+- A current default privilege inventory.
+- Review of both applications' migration dependencies.
+- Review of object creation roles.
+- Explicit authorization.
+- Coordinated compatibility validation.
+
+Successful isolated validation does not authorize remote execution.
+
+### Next remediation stage
+
+G3-F5 addresses trusted data integrity, including authoritative message authorship, assessment persistence and leaderboard calculation.
+
+Database privilege restrictions must be coordinated with the frontend and privileged backend workflows before additional client operations are removed.
+
+Historical migrations remain immutable.
+
+## 22. Related documentation
 
 - [Database inventory](DATABASE_INVENTORY.md)
 - [Database baseline](DATABASE_BASELINE.md)
@@ -574,3 +681,4 @@ Coordinated frontend and backend changes must be validated before production dep
 - [Database authorization](DATABASE_AUTHORIZATION.md)
 - [Material authorization](MATERIAL_AUTHORIZATION.md)
 - [Storage authorization](STORAGE_AUTHORIZATION.md)
+- [Database privilege authorization](DATABASE_PRIVILEGES.md)

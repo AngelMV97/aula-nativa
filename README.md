@@ -419,6 +419,24 @@ for the Storage authorization contract and validation evidence.
 See [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md)
 for outstanding requirements.
 
+### G3-F4 — Least privilege remediation
+
+G3-F4 restricts unnecessary application relation and function privileges and establishes explicit authorization requirements for future database objects.
+
+The isolated validation completed 133/133 independent scenarios, including functional SQL and actual API regression.
+
+The effective client privilege count across the nineteen application tables was reduced from 182 to 32.
+
+Anonymous application table access was removed. Authorized application workflows, trusted backend access and the tested shared Storage behavior were preserved.
+
+The cumulative recorded incremental validation result across G3-F1 through G3-F4 is 508/508 PASS.
+
+These results apply to successive isolated validation suites and do not establish production readiness.
+
+Remote deployment and complete Kuneo compatibility remain pending.
+
+See [Database privilege authorization](docs/database/DATABASE_PRIVILEGES.md) for the implementation, privilege matrix and validation limitations.
+
 ## 🧪 Testing
 
 ```bash

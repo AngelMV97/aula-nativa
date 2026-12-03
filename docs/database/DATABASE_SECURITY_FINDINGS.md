@@ -576,6 +576,37 @@ for the complete contract, implementation and limitations.
 
 No remote remediation is established by these results.
 
+### 7.7 G3-F4 — Local least privilege remediation
+
+G3-F4 implemented two incremental application migrations and one separately managed shared default privilege script.
+
+The implementation restricted existing application relation privileges, removed unnecessary direct execution privileges from the chat timestamp trigger function and restricted explicit client default grants for objects created by postgres in the public schema.
+
+The effective client privilege count across the nineteen application tables decreased from 182 to 32.
+
+Anonymous application table privileges decreased from 88 to zero. Authenticated application table privileges decreased from 94 to 32.
+
+The combined independent validation completed 133/133 scenarios successfully.
+
+| Finding | Local remediation evidence | Remaining requirements |
+|---|---|---|
+| DB-OBS04 | Exact application privilege matrix, effective TRUNCATE denial and preservation of authorized operations | Remote verification and subsequent application contract review |
+| DB-OBS05 | Restricted explicit postgres public-schema defaults and future-object validation | Residual global PUBLIC function execution, other object creators and shared compatibility |
+| DB-OBS11 | Direct leaderboard writes denied through both ACL and RLS restrictions | Authoritative score calculation and assessment integrity |
+| DB-OBS12 | Existing chat authorization and message modification restrictions preserved | Authoritative assistant message persistence |
+
+Actual REST and Storage API requests confirmed preservation of the tested authorization boundaries.
+
+DB-OBS04 is locally mitigated within the Aula Nativa application relation scope.
+
+DB-OBS05 remains partially mitigated.
+
+The shared authentication handler and Kuneo-specific functions remain outside the application privilege remediation scope.
+
+See [Database privilege authorization](DATABASE_PRIVILEGES.md) for the complete privilege contract, implementation details and remaining limitations.
+
+No remote remediation is established by these results.
+
 ## 8. Proposed remediation sequence
 
 | Priority | Remediation area | Related findings |
@@ -633,12 +664,15 @@ The relevant membership, teacher authorization and direct
 leaderboard write deficiencies have been partially mitigated
 in the isolated environment.
 
-Broader privilege remediation, trusted data integrity,
-shared infrastructure review and coordinated application
-compatibility remain outstanding.
+G3-F4 has established and validated the application relation and function privilege contract in the isolated environment.
 
-The remote project has not received the G3-F1, G3-F2
-or G3-F3 remediation sequence.
+DB-OBS04 is locally mitigated within the Aula Nativa application relation scope.
+
+DB-OBS05 remains partially mitigated because residual global function execution privileges and default privileges associated with other object creators require further review.
+
+Trusted data integrity, privileged backend authorization, shared infrastructure review and coordinated application compatibility remain outstanding.
+
+The remote project has not received the G3-F1, G3-F2, G3-F3 or G3-F4 remediation sequence.
 
 Production release remains blocked until the remaining
 security requirements have been implemented, validated
@@ -654,3 +688,4 @@ and deployed through an explicitly authorized procedure.
 - [Database authorization](DATABASE_AUTHORIZATION.md)
 - [Material authorization](MATERIAL_AUTHORIZATION.md)
 - [Storage authorization](STORAGE_AUTHORIZATION.md)
+- [Database privilege authorization](DATABASE_PRIVILEGES.md)

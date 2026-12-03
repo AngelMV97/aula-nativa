@@ -50,3 +50,30 @@ application compatibility, shared dependency review
 and explicit authorization.
 
 See [Storage authorization](../../docs/database/STORAGE_AUTHORIZATION.md).
+
+## G3-F4 — Public-schema default privilege remediation
+
+The incremental shared infrastructure script [04_public_default_privileges.sql](04_public_default_privileges.sql) restricts explicit anonymous and authenticated default grants for objects created by postgres in the public schema.
+
+The affected object categories are tables, sequences and functions.
+
+The script preserves:
+
+- Existing relation privileges.
+- Existing function privileges.
+- Unrelated default privilege entries.
+- Existing shared authentication infrastructure.
+- Default privileges associated with other object creators.
+- Default privileges in unrelated schemas.
+
+The script was successfully applied to the isolated validation database after the G3-F4 application relation and function privilege migrations.
+
+Independent future-object validation completed 13/13 scenarios.
+
+Residual global PUBLIC execution for newly created functions remains documented and requires explicit function privilege revocation in future application migrations.
+
+This script is not an ordinary application migration.
+
+Remote execution remains pending explicit authorization and coordinated Aula Nativa and Kuneo compatibility review.
+
+See [Database privilege authorization](../../docs/database/DATABASE_PRIVILEGES.md) for the complete contract and validation limitations.

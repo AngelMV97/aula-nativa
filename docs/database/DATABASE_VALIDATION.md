@@ -534,7 +534,8 @@ from the combined scenario totals.
 | G3-F1 incremental validation | 140/140 PASS |
 | G3-F2 incremental validation | 66/66 PASS |
 | G3-F3 incremental validation | 169/169 PASS |
-| Combined incremental validation | 375/375 PASS |
+| G3-F4 incremental validation | 133/133 PASS |
+| Combined incremental validation | 508/508 PASS |
 
 Historical baseline fidelity remains a separate validation
 category with 81/81 successful scenarios.
@@ -636,7 +637,100 @@ The validation scripts remain outside the repository.
 See [Storage authorization](STORAGE_AUTHORIZATION.md)
 for the detailed implementation and outstanding requirements.
 
-## 24. Related documentation
+## 24. G3-F4 — Least privilege remediation
+
+Two application migrations and one shared infrastructure default privilege script were successfully applied to the isolated validation database.
+
+### 24.1 Validation results
+
+| Validation stage | Result |
+|---|---|
+| Relation privilege validation | 12/12 PASS |
+| Function privilege validation | 12/12 PASS |
+| Future object privilege validation | 13/13 PASS |
+| Effective privilege denial | 18/18 PASS |
+| Authorized application operations | 22/22 PASS |
+| RPC, helpers and triggers | 19/19 PASS |
+| Integrated API and backend regression | 37/37 PASS |
+| Combined result | 133/133 PASS |
+
+Migration-internal assertions and corrective diagnostics are excluded from the independent scenario totals.
+
+### 24.2 Effective privilege reduction
+
+| Role | Before | After |
+|---|---:|---:|
+| anon | 88 | 0 |
+| authenticated | 94 | 32 |
+| Combined | 182 | 32 |
+
+All nineteen application tables retained Row Level Security.
+
+Existing trusted backend privileges and unrelated application policy definitions were preserved.
+
+### 24.3 Functional SQL validation
+
+The 59-scenario regression used actual SQL operations under simulated anonymous and authenticated database roles.
+
+Unauthorized administrative operations and internal relation access were denied.
+
+Authorized student and teacher operations remained functional.
+
+Automatic chat timestamp updates remained operational after removal of unnecessary direct trigger function execution privileges.
+
+Transactional fixtures were removed through rollback.
+
+### 24.4 Integrated API validation
+
+The 37-scenario integrated regression used actual local Auth, REST and Storage API requests.
+
+The validation confirmed the three synthetic authentication identities, including the correct external identity UUID.
+
+Authorized student operations, private material retrieval, signed URL issuance and trusted backend access remained functional.
+
+External identity material download and signed URL creation were denied.
+
+The existing course-materials upload and public retrieval behavior was preserved.
+
+Independent cleanup verification confirmed removal of the generated application records and Storage objects.
+
+### 24.5 Corrective validation observations
+
+Windows PowerShell initially interpreted a PostgreSQL NOTICE as a terminating native command error during function remediation.
+
+The execution helper was corrected to distinguish native command exit status from informational stderr output.
+
+Subsequent privilege inspection confirmed that the function remediation had been applied.
+
+The independent function privilege validation completed 12/12 scenarios. The original complete migration output was not recovered.
+
+The initial functional SQL regression encountered a temporary schema alias resolution error when granting schema usage.
+
+The validation script was corrected to resolve the actual temporary schema name.
+
+The complete 59-scenario regression subsequently passed without changing the application migrations.
+
+### 24.6 Evidence limitations
+
+The G3-F4 results apply to the isolated validation environment.
+
+The local environment does not include the Kuneo schema.
+
+Service-role API access preservation does not establish authorization correctness of privileged application endpoints.
+
+Residual global PUBLIC execution for newly created functions remains documented.
+
+The shared default privilege remediation requires separate compatibility review before remote deployment.
+
+The earlier G3-F3 result remains a recorded historical suite total. A discrepancy in an external identity UUID used in earlier validation material was subsequently identified.
+
+The G3-F4 integrated API regression verified the correct synthetic identity through actual authentication and confirmed denial of private material retrieval and signed URL issuance.
+
+This additional evidence does not constitute a literal rerun of every historical G3-F3 scenario.
+
+See [Database privilege authorization](DATABASE_PRIVILEGES.md) for the complete implementation and authorization contract.
+
+## 25. Related documentation
 
 - [Database inventory](DATABASE_INVENTORY.md)
 - [Database baseline](DATABASE_BASELINE.md)
@@ -646,3 +740,4 @@ for the detailed implementation and outstanding requirements.
 - [Database authorization](DATABASE_AUTHORIZATION.md)
 - [Material authorization](MATERIAL_AUTHORIZATION.md)
 - [Storage authorization](STORAGE_AUTHORIZATION.md)
+- [Database privilege authorization](DATABASE_PRIVILEGES.md)
