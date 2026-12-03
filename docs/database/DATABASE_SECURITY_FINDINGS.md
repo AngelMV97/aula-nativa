@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Project | Aula Nativa |
-| Stage | G3-E1 / G3-E3 / G3-E4-C / G3-F1 / G3-F2 |
-| Reference date | 2026-11-30 |
+| Stage | G3-E1 / G3-E3 / G3-E4-C / G3-F1 / G3-F2 / G3-F3 |
+| Reference date | 2026-12-02 |
 | Assessment scope | Database and shared infrastructure |
 | Remediation status | OPEN — PARTIAL LOCAL REMEDIATION |
 | Production security readiness | NOT READY |
@@ -89,8 +89,8 @@ Findings remain open at the production level until the corresponding deployment 
 | DB-OBS03 | Kuneo SECURITY DEFINER function configuration | REVIEW | STATIC | OPEN |
 | DB-OBS04 | Excessive application relation privileges | HIGH | CONFIRMED | OPEN |
 | DB-OBS05 | Excessive default privileges | HIGH | STATIC | OPEN |
-| DB-OBS06 | Overly permissive Storage read policy | CRITICAL | CONFIRMED | OPEN |
-| DB-OBS07 | Storage upload authorization insufficiently restricted | HIGH | CONFIRMED / PROVISIONAL | OPEN |
+| DB-OBS06 | Overly permissive Storage read policy | CRITICAL | CONFIRMED | LOCALLY MITIGATED FOR MATERIALS |
+| DB-OBS07 | Storage upload authorization insufficiently restricted | HIGH | CONFIRMED / PROVISIONAL | LOCALLY MITIGATED FOR MATERIALS |
 | DB-OBS08 | Material visibility not consistently enforced | HIGH | CONFIRMED | PARTIALLY MITIGATED |
 | DB-OBS09 | Application membership not consistently enforced | HIGH | CONFIRMED | PARTIALLY MITIGATED (LOCAL) |
 | DB-OBS10 | Insufficient teacher authorization boundaries | HIGH | CONFIRMED / STATIC | PARTIALLY MITIGATED (LOCAL) |
@@ -541,6 +541,41 @@ the detailed authorization contract are documented in
 
 These results do not establish remote remediation.
 
+### 7.6 G3-F3 — Local Storage authorization remediation
+
+G3-F3 implemented three application migrations and one
+separately managed shared infrastructure authorization script.
+
+The implementation established structured material references,
+reference uniqueness, effective MAT-based object reads,
+registered material uploads and direct deletion protection.
+
+The historical global Storage policies were restricted to
+course-materials. The overlapping materials policies were
+replaced with application-specific authorization policies.
+
+The combined G3-F3 validation completed 169/169 scenarios.
+
+Actual Storage API requests confirmed authorized document
+access, external identity isolation, educational relationship
+enforcement, signed URL authorization and expiration,
+object listing restrictions and fixture restoration.
+
+DB-OBS06 and DB-OBS07 are locally mitigated for the
+materials bucket.
+
+The historical course-materials behavior was preserved.
+Its broader security review remains pending.
+
+DB-OBS08 remains partially mitigated because privileged
+backend operations and authorized RAG and practice retrieval
+require further remediation.
+
+See [Storage authorization](STORAGE_AUTHORIZATION.md)
+for the complete contract, implementation and limitations.
+
+No remote remediation is established by these results.
+
 ## 8. Proposed remediation sequence
 
 | Priority | Remediation area | Related findings |
@@ -585,17 +620,29 @@ database.
 
 Material-specific client privileges have also been restricted.
 
+G3-F3 has established and validated material Storage
+authorization in the isolated environment.
+
+DB-OBS06 and DB-OBS07 are locally mitigated for materials.
+
 DB-OBS08 remains partially mitigated because equivalent
 authorization has not yet been established across privileged
-backend operations and Storage access.
+backend operations and authorized material retrieval.
 
-The relevant membership, teacher authorization and direct leaderboard write deficiencies have been partially mitigated in the isolated environment.
+The relevant membership, teacher authorization and direct
+leaderboard write deficiencies have been partially mitigated
+in the isolated environment.
 
-Critical Storage confidentiality deficiencies and outstanding material authorization, privilege, backend authorization and data integrity requirements remain unresolved.
+Broader privilege remediation, trusted data integrity,
+shared infrastructure review and coordinated application
+compatibility remain outstanding.
 
-The successful G3-F1 validation does not establish remote remediation or complete application security.
+The remote project has not received the G3-F1, G3-F2
+or G3-F3 remediation sequence.
 
-Production release remains blocked until the remaining security requirements have been implemented, validated and deployed through an explicitly authorized procedure.
+Production release remains blocked until the remaining
+security requirements have been implemented, validated
+and deployed through an explicitly authorized procedure.
 
 ## 11. Related documentation
 
@@ -606,3 +653,4 @@ Production release remains blocked until the remaining security requirements hav
 - [Migration strategy](MIGRATION_STRATEGY.md)
 - [Database authorization](DATABASE_AUTHORIZATION.md)
 - [Material authorization](MATERIAL_AUTHORIZATION.md)
+- [Storage authorization](STORAGE_AUTHORIZATION.md)

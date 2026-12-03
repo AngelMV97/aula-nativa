@@ -277,8 +277,8 @@ Future institutional ownership may require an extended ownership model.
 | MAT-OBS06 | Privileged material endpoints require equivalent authorization | OPEN |
 | MAT-OBS07 | Assistant RAG retrieval requires authorized material selection | OPEN |
 | MAT-OBS08 | Practice generation requires authorized material retrieval | OPEN |
-| MAT-OBS09 | Upload workflow may leave orphaned Storage objects | OPEN |
-| MAT-OBS10 | Signed URL creation and document access require Storage authorization | OPEN |
+| MAT-OBS09 | Upload workflow may leave orphaned Storage objects | PARTIALLY MITIGATED |
+| MAT-OBS10 | Signed URL creation and document access require Storage authorization | PARTIALLY MITIGATED |
 | MAT-OBS11 | Client-controlled material processing status | LOCALLY MITIGATED |
 | MAT-OBS12 | Historical foreign key and ownership lifecycle requirements | OPEN |
 | MAT-OBS13 | Educational continuity after permanent teacher departure | DEFERRED |
@@ -361,7 +361,20 @@ No Storage policy, shared Auth or Kuneo schema changes are introduced by the fou
 
 G3-F2 establishes and validates the local database material metadata authorization foundation.
 
-Production release remains blocked by outstanding Storage confidentiality, backend authorization, privilege and trusted data integrity requirements.
+G3-F3 subsequently established local material Storage
+reference integrity and object authorization.
+
+The adapted G3-F2 integrated regression completed
+40/40 scenarios successfully under the new Storage
+reference requirements.
+
+See [Storage authorization](STORAGE_AUTHORIZATION.md)
+for the subsequent implementation and validation evidence.
+
+Production release remains blocked by remote deployment,
+privileged backend authorization, authorized material
+retrieval, application compatibility, privilege management
+and trusted data integrity requirements.
 
 Remote deployment requires explicit authorization, compatibility review, migration history reconciliation and post-deployment verification.
 
@@ -374,3 +387,4 @@ Remote deployment requires explicit authorization, compatibility review, migrati
 - [Database baseline](DATABASE_BASELINE.md)
 - [Shared infrastructure](SHARED_INFRASTRUCTURE.md)
 - [Migration strategy](MIGRATION_STRATEGY.md)
+- [Storage authorization](STORAGE_AUTHORIZATION.md)

@@ -533,7 +533,8 @@ from the combined scenario totals.
 |---|---|
 | G3-F1 incremental validation | 140/140 PASS |
 | G3-F2 incremental validation | 66/66 PASS |
-| Combined incremental validation | 206/206 PASS |
+| G3-F3 incremental validation | 169/169 PASS |
+| Combined incremental validation | 375/375 PASS |
 
 Historical baseline fidelity remains a separate validation
 category with 81/81 successful scenarios.
@@ -561,6 +562,80 @@ See [Material authorization](MATERIAL_AUTHORIZATION.md)
 for the complete material authorization contract,
 implementation decisions and remaining limitations.
 
+### 23.9 G3-F3 — Storage authorization
+
+Three application migrations and one shared infrastructure
+authorization script were applied successfully to the
+isolated validation database.
+
+| Validation block | Result |
+|---|---|
+| Storage reference integrity | 18/18 PASS |
+| Storage authorization helpers | 26/26 PASS |
+| Storage policy structure | 12/12 PASS |
+| Storage API regression | 55/55 PASS |
+| Material authorization regression | 40/40 PASS |
+| Integrated Storage regression | 18/18 PASS |
+| Combined result | 169/169 PASS |
+
+### 23.10 G3-F3 corrective validation
+
+Initial Storage API regression attempts stopped during
+synthetic identity verification.
+
+The external identity identifier was corrected and the
+authentication diagnostic was improved.
+
+The successful regression used verified synthetic identities
+and compatible local Supabase API keys.
+
+No database authorization migration required modification.
+
+Nineteen insertion rows from the original G3-F2 regression
+were adapted to the structured Storage path requirements.
+
+All 40 original MAT regression scenarios passed.
+
+Diagnostic attempts and auxiliary checks are excluded from
+the combined scenario totals.
+
+### 23.11 G3-F3 integrated validation
+
+Actual local Storage API requests established effective
+document authorization, signed URL issuance and expiration,
+educational relationship enforcement, object listing
+restrictions and membership revocation behavior.
+
+The historical course-materials behavior was preserved
+in the evaluated scenarios.
+
+The integrated listing regression returned three authorized
+material folders for the student, five for the material
+owner and zero for external and anonymous identities.
+
+The inconsistent ownership fixture was inaccessible to
+both the material owner and the student.
+
+### 23.12 G3-F3 restoration and limitations
+
+Synthetic physical objects were removed through the
+Storage API.
+
+Final fixture restoration checks passed.
+
+The original synthetic identities and application
+membership state were preserved.
+
+G3-F3 does not establish complete concurrent operation
+integrity, privileged backend authorization, production
+file validation, full Kuneo functionality or remote
+migration correctness.
+
+The validation scripts remain outside the repository.
+
+See [Storage authorization](STORAGE_AUTHORIZATION.md)
+for the detailed implementation and outstanding requirements.
+
 ## 24. Related documentation
 
 - [Database inventory](DATABASE_INVENTORY.md)
@@ -570,3 +645,4 @@ implementation decisions and remaining limitations.
 - [Migration strategy](MIGRATION_STRATEGY.md)
 - [Database authorization](DATABASE_AUTHORIZATION.md)
 - [Material authorization](MATERIAL_AUTHORIZATION.md)
+- [Storage authorization](STORAGE_AUTHORIZATION.md)

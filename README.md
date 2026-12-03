@@ -365,6 +365,8 @@ database baseline, validated in an isolated Supabase environment.
 - [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md)
 - [Migration strategy](docs/database/MIGRATION_STRATEGY.md)
 - [Database authorization](docs/database/DATABASE_AUTHORIZATION.md)
+- [Material authorization](docs/database/MATERIAL_AUTHORIZATION.md)
+- [Storage authorization](docs/database/STORAGE_AUTHORIZATION.md)
 
 Application migrations are maintained in
 [`supabase/migrations/`](supabase/migrations/).
@@ -389,20 +391,30 @@ existing remote Supabase project.
 - G3-F1 validation: 140/140 scenarios passed.
 - G3-F2 — Material Access Authorization: four incremental migrations locally validated.
 - G3-F2 validation: 66/66 scenarios passed.
-- Combined incremental security validation: 206/206 scenarios passed across development stages.
-- Remote deployment of G3-F1 and G3-F2: pending.
+- G3-F3 — Storage Authorization: three application migrations and one shared infrastructure script locally validated.
+- G3-F3 validation: 169/169 scenarios passed.
+- Combined incremental security validation: 375/375 scenarios passed across development stages.
+- Remote deployment of G3-F1, G3-F2 and G3-F3: pending.
 - Production security readiness: NOT READY.
 
 Material metadata authorization, ownership enforcement,
-visibility rules and material-group integrity have been
-validated in the isolated database.
+visibility rules, material-group integrity and material
+Storage authorization have been validated in the isolated
+environment.
 
-Storage security, privileged backend authorization,
-authorized RAG retrieval, least-privilege grants and
-trusted data integrity remain subject to remediation.
+Storage API regression confirmed authorized document
+access, external identity isolation, signed URL authorization
+and expiration, and educational relationship enforcement.
+
+Privileged backend authorization, authorized RAG retrieval,
+coordinated material lifecycle management, least-privilege
+grants and trusted data integrity remain subject to remediation.
 
 See [Material authorization](docs/database/MATERIAL_AUTHORIZATION.md)
 for the material-specific authorization contract.
+
+See [Storage authorization](docs/database/STORAGE_AUTHORIZATION.md)
+for the Storage authorization contract and validation evidence.
 
 See [Database security findings](docs/database/DATABASE_SECURITY_FINDINGS.md)
 for outstanding requirements.

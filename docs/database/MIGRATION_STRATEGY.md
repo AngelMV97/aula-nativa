@@ -465,6 +465,41 @@ remains within G3-F4.
 See [Material authorization](MATERIAL_AUTHORIZATION.md)
 for implementation details and limitations.
 
+### G3-F3 migration status
+
+| Migration | Local application | Validation | Remote deployment |
+|---|---|---|---|
+| 20261202000500_aula_material_storage_integrity.sql | APPLIED | PASS | PENDING |
+| 20261202000600_aula_storage_authorization_helpers.sql | APPLIED | PASS | PENDING |
+| 20261202000700_aula_material_storage_lifecycle.sql | APPLIED | PASS | PENDING |
+
+The three migrations are classified as AULA-owned.
+
+The following separately managed script is classified
+as SHARED:
+
+`supabase/shared-infrastructure/03_aula_storage_authorization.sql`
+
+Its local application and validation completed successfully.
+
+The shared authorization script must remain outside
+the automatic application migration directory.
+
+The combined G3-F3 validation completed 169/169 scenarios.
+
+Historical baseline and previously validated incremental
+migration files remain unchanged.
+
+The application migrations must precede the shared
+Storage authorization script.
+
+Remote deployment requires frontend and backend
+compatibility, renewed inventory verification, migration
+history reconciliation and explicit authorization.
+
+See [Storage authorization](STORAGE_AUTHORIZATION.md)
+for implementation and recovery considerations.
+
 ## 19. Definition of done
 
 An incremental database change is ready for versioning when:
@@ -504,7 +539,7 @@ Implementation order must be established according to dependencies and validated
 |---|---|---|
 | G3-F1 | Identity and role authorization | LOCALLY VALIDATED |
 | G3-F2 | Material access authorization | LOCALLY VALIDATED |
-| G3-F3 | Storage security | PENDING |
+| G3-F3 | Storage security | LOCALLY VALIDATED |
 | G3-F4 | Least privilege and default grants | PENDING |
 | G3-F5 | Trusted data and score integrity | PENDING |
 | G3-F6 | Shared infrastructure review | PENDING |
@@ -516,7 +551,14 @@ G3-F2 establishes the material metadata authorization
 foundation required by subsequent Storage and privileged
 backend authorization remediation.
 
-Critical Storage confidentiality remediation remains a priority.
+G3-F3 establishes the locally validated material Storage
+authorization foundation.
+
+G3-F4 addresses broader application relation privileges
+and default privilege management.
+
+Critical remote Storage confidentiality remediation
+remains pending authorized deployment.
 
 The implementation sequence does not reduce the severity of outstanding findings.
 
@@ -531,3 +573,4 @@ Coordinated frontend and backend changes must be validated before production dep
 - [Database security findings](DATABASE_SECURITY_FINDINGS.md)
 - [Database authorization](DATABASE_AUTHORIZATION.md)
 - [Material authorization](MATERIAL_AUTHORIZATION.md)
+- [Storage authorization](STORAGE_AUTHORIZATION.md)
