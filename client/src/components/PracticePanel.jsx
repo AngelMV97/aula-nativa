@@ -163,8 +163,11 @@ async function getAuthHeader() {
   return {};
 }
 
-export default function PracticePanel({ session }) {
-  const [selectedSubject, setSelectedSubject] = useState(session?.subject || "");
+export default function PracticePanel({
+  session,
+  onSessionChange
+}) {
+  const selectedSubject = session?.subject || "";
   const [showSubjectMenu, setShowSubjectMenu] = useState(false);
   const [userGrade, setUserGrade] = useState(null);
   const [gradeLoading, setGradeLoading] = useState(true);
@@ -227,23 +230,14 @@ export default function PracticePanel({ session }) {
   };
 
   useEffect(() => {
-    if (session?.subject && session.subject !== selectedSubject) {
-      // Subject changed from sidebar - reset everything
-      setSelectedSubject(session.subject);
-      setExercises([]);
-      setCurrentExerciseIndex(0);
-      setUserAnswer("");
-      setSubmitted(false);
-      setFeedback(null);
-      setShowProgress(false);
-      setCharacterState('waving');
-      
-      // Load progress for new subject
-      if (session.subject) {
-        loadProgress();
-      }
-    }
-  }, [session?.subject, selectedSubject]);
+    setExercises([]);
+    setCurrentExerciseIndex(0);
+    setUserAnswer("");
+    setSubmitted(false);
+    setFeedback(null);
+    setShowProgress(false);
+    setCharacterState("waving");
+  }, [selectedSubject]);
 
   useEffect(() => {
     loadProgress();
@@ -274,26 +268,6 @@ export default function PracticePanel({ session }) {
     loadGrade();
   }, []);
 
-  // Reset state when session changes
-  useEffect(() => {
-    if (session?.id) {
-      // Reset all state when switching sessions
-      setExercises([]);
-      setCurrentExerciseIndex(0);
-      setUserAnswer("");
-      setSubmitted(false);
-      setFeedback(null);
-      setShowProgress(false);
-      setCharacterState('waving');
-      setSelectedSubject(session.subject || "");
-      
-      // Load progress for the new session's subject
-      if (session.subject) {
-        loadProgress();
-      }
-    }
-  }, [session?.id]); // Only trigger when session ID changes
-
   async function loadProgress() {
     if (!selectedSubject) return;
     
@@ -313,12 +287,21 @@ export default function PracticePanel({ session }) {
   }
 
   async function generateExercises() {
-    setCharacterState('waving'); // Before generating
-    if (!selectedSubject || !session?.id) {
+    if (loading) return;
+
+    if (
+      !selectedSubject ||
+      !session?.id ||
+      session.phase !== "practice"
+    ) {
       alert("Por favor selecciona una asignatura primero");
       return;
     }
 
+    const requestSessionId = session.id;
+    const requestSubject = selectedSubject;
+
+    setCharacterState("waving");
     setLoading(true);
     setExercises([]);
     setCurrentExerciseIndex(0);
@@ -331,28 +314,50 @@ export default function PracticePanel({ session }) {
         ...(await getAuthHeader())
       };
 
-      const resp = await fetch(`${API_BASE}/api/practice/generate`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          subject: selectedSubject,
-          difficulty: "medium",
-          count: 5,
-          sessionId: session.id
-        })
-      });
+      const resp = await fetch(
+        `${API_BASE}/api/practice/generate`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            subject: requestSubject,
+            difficulty: "medium",
+            count: 5,
+            sessionId: requestSessionId
+          })
+        }
+      );
 
       if (!resp.ok) {
         throw new Error("Error generating exercises");
       }
 
       const data = await resp.json();
-      setExercises(data.exercises || []);
+
+      if (
+        !Array.isArray(data.exercises) ||
+        data.exercises.length === 0
+      ) {
+        throw new Error("Invalid generated exercises");
+      }
+
+      setExercises(data.exercises);
       setStartTime(Date.now());
-    } catch (e) {
-      console.error("Error:", e);
-      alert("Error al generar ejercicios. Intenta nuevamente.");
+    } catch (error) {
+      console.error("Error:", error);
+
+      alert(
+        "Error al generar ejercicios. Intenta nuevamente."
+      );
     } finally {
+      // Recover the database state even when the
+      // response failed after a possible persistence.
+      try {
+        await onSessionChange?.(requestSessionId);
+      } catch {
+        console.warn("Practice session synchronization failed");
+      }
+
       setLoading(false);
     }
   }

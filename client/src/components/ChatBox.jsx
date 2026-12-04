@@ -212,26 +212,184 @@ async function getAuthHeader() {
   return {};
 }
 
+// ========================================================
+// Chat message helpers
+// ========================================================
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function createWelcomeMessage() {
+  return {
+    id: "local-welcome",
+    sender: "assistant",
+    text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?",
+    isComplete: true,
+  };
+}
+
+function isObject(value) {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  );
+}
+
+function mapStoredMessage(
+  message,
+  isComplete = true
+) {
+  return {
+    id: message.id,
+    sessionId: message.session_id,
+    sender: message.sender,
+    text: message.message_text,
+    meta: message.metadata,
+    createdAt: message.created_at,
+    isComplete,
+  };
+}
+
+function validateAssistantResponse(
+  response,
+  expectedSessionId
+) {
+  const message = response?.message;
+
+  if (
+    response?.ok !== true ||
+    !isObject(message) ||
+    typeof message.id !== "string" ||
+    !UUID_PATTERN.test(message.id) ||
+    message.session_id !== expectedSessionId ||
+    message.sender !== "assistant" ||
+    typeof message.message_text !== "string" ||
+    message.message_text.trim().length === 0 ||
+    !isObject(message.metadata) ||
+    !Array.isArray(message.metadata.suggestions) ||
+    !message.metadata.suggestions.every(
+      suggestion => typeof suggestion === "string"
+    ) ||
+    !Array.isArray(message.metadata.sources) ||
+    typeof message.metadata.used_rag !== "boolean" ||
+    typeof message.created_at !== "string" ||
+    Number.isNaN(Date.parse(message.created_at))
+  ) {
+    throw new Error(
+      "Invalid authoritative assistant response"
+    );
+  }
+
+  return message;
+}
+
+function getAssistantErrorMessage(status) {
+  switch (status) {
+    case 400:
+      return "No se pudo procesar la consulta. Revisa tu pregunta.";
+
+    case 401:
+      return "Tu sesión de acceso no es válida. Inicia sesión nuevamente.";
+
+    case 403:
+      return "No tienes autorización para realizar esta consulta.";
+
+    case 404:
+      return "La conversación ya no está disponible.";
+
+    case 429:
+      return "Has realizado demasiadas consultas. Intenta más tarde.";
+
+    case 503:
+      return "El asistente no está disponible temporalmente. Intenta más tarde.";
+
+    default:
+      return "No se pudo completar la consulta al asistente.";
+  }
+}
+
 function ChatBox({ session, onSessionChange }) {
-  const [messages, setMessages] = useState([
-    { sender: "assistant", text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?", isComplete: true },
-  ]);
+  return (
+    <SessionChatBox
+      key={session?.id || "no-session"}
+      session={session}
+      onSessionChange={onSessionChange}
+    />
+  );
+}
+
+function SessionChatBox({ session, onSessionChange }) {
+  const [messages, setMessages] = useState(
+    () => [createWelcomeMessage()]
+  );
+
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [currentSessionId, setCurrentSessionId] = useState(session?.id || null);
+  const [historyLoading, setHistoryLoading] = useState(
+    Boolean(session?.id)
+  );
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [requestError, setRequestError] = useState(null);
+
+  const currentSessionId = session?.id || null;
+
   const [userGrade, setUserGrade] = useState(null);
   const [gradeLoading, setGradeLoading] = useState(true);
-  const [typingMessageIndex, setTypingMessageIndex] = useState(null);
   const [displayedText, setDisplayedText] = useState("");
+
   const messagesEndRef = useRef(null);
   const scrollContainerRef = useRef(null);
-  const shouldAutoScrollRef = useRef(true); // Track if we should auto-scroll during typing
+  const shouldAutoScrollRef = useRef(true);
+
   const isMobile = useIsMobile();
+
   const typingIntervalRef = useRef(null);
   const isUserScrollingRef = useRef(false);
   const scrollTimeoutRef = useRef(null);
 
+  const mountedRef = useRef(false);
+  const requestInFlightRef = useRef(false);
+
+  // Derive typing state from the actual message list.
+  const pendingTypingIndex = messages.findIndex(
+    message =>
+      message.sender === "assistant" &&
+      message.isComplete === false
+  );
+
+  const typingMessageIndex =
+    pendingTypingIndex === -1
+      ? null
+      : pendingTypingIndex;
+
+  const interactionDisabled =
+    loading ||
+    historyLoading ||
+    historyFailed ||
+    typingMessageIndex !== null ||
+    !currentSessionId;
+
   const character = getCharacterForSubject(session?.subject, userGrade);
+
+  // Track component lifetime and clean up local timers.
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+
+      if (typingIntervalRef.current) {
+        clearInterval(typingIntervalRef.current);
+        typingIntervalRef.current = null;
+      }
+
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+        scrollTimeoutRef.current = null;
+      }
+    };
+  }, []);
 
   // Load user grade
   useEffect(() => {
@@ -259,58 +417,83 @@ function ChatBox({ session, onSessionChange }) {
     loadGrade();
   }, []);
 
+  // ========================================================
   // Typing animation effect
+  // ========================================================
+
   useEffect(() => {
-    if (typingMessageIndex !== null) {
-      const message = messages[typingMessageIndex];
-      if (!message || message.isComplete) {
-        setTypingMessageIndex(null);
-        return;
-      }
-
-      const fullText = message.text;
-      let currentIndex = 0;
-
-      // Clear any existing interval
-      if (typingIntervalRef.current) {
-        clearInterval(typingIntervalRef.current);
-      }
-
-      // Start with first few characters immediately to reduce perceived delay
-      const initialChars = Math.min(5, fullText.length);
-      currentIndex = initialChars;
-      setDisplayedText(fullText.slice(0, initialChars));
-
-      typingIntervalRef.current = setInterval(() => {
-        if (currentIndex < fullText.length) {
-          // Type 2-3 characters at a time for natural speed
-          const charsToAdd = Math.min(2 + Math.floor(Math.random() * 2), fullText.length - currentIndex);
-          currentIndex += charsToAdd;
-          setDisplayedText(fullText.slice(0, currentIndex));
-
-          // Scroll during typing if auto-scroll is enabled
-          if (shouldAutoScrollRef.current && scrollContainerRef.current) {
-            scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
-          }
-        } else {
-          // Typing complete
-          clearInterval(typingIntervalRef.current);
-          typingIntervalRef.current = null;
-
-          // Mark message as complete - this triggers ReactMarkdown with LaTeX rendering
-          setMessages(prev => prev.map((msg, idx) =>
-            idx === typingMessageIndex ? { ...msg, isComplete: true } : msg
-          ));
-          setTypingMessageIndex(null);
-        }
-      }, 30); // 30ms per update = ~33 chars/second
-
-      return () => {
-        if (typingIntervalRef.current) {
-          clearInterval(typingIntervalRef.current);
-        }
-      };
+    if (typingMessageIndex === null) {
+      return;
     }
+
+    const message = messages[typingMessageIndex];
+
+    if (!message || message.isComplete) {
+      return;
+    }
+
+    const messageId = message.id;
+    const fullText = message.text;
+
+    let currentIndex = Math.min(
+      5,
+      fullText.length
+    );
+
+    setDisplayedText(
+      fullText.slice(0, currentIndex)
+    );
+
+    if (typingIntervalRef.current) {
+      clearInterval(typingIntervalRef.current);
+    }
+
+    const interval = setInterval(() => {
+      if (currentIndex < fullText.length) {
+        const charsToAdd = Math.min(
+          2 + Math.floor(Math.random() * 2),
+          fullText.length - currentIndex
+        );
+
+        currentIndex += charsToAdd;
+
+        setDisplayedText(
+          fullText.slice(0, currentIndex)
+        );
+
+        if (
+          shouldAutoScrollRef.current &&
+          scrollContainerRef.current
+        ) {
+          scrollContainerRef.current.scrollTop =
+            scrollContainerRef.current.scrollHeight;
+        }
+      } else {
+        clearInterval(interval);
+        typingIntervalRef.current = null;
+
+        setMessages(previous =>
+          previous.map(message =>
+            message.id === messageId
+              ? {
+                  ...message,
+                  isComplete: true,
+                }
+              : message
+          )
+        );
+      }
+    }, 30);
+
+    typingIntervalRef.current = interval;
+
+    return () => {
+      clearInterval(interval);
+
+      if (typingIntervalRef.current === interval) {
+        typingIntervalRef.current = null;
+      }
+    };
   }, [typingMessageIndex, messages]);
 
   // Scroll to bottom when messages change and are complete
@@ -369,211 +552,518 @@ function ChatBox({ session, onSessionChange }) {
     }, 1000);
   };
 
+  // ========================================================
+  // Load authoritative session history
+  // ========================================================
 
-
-  // Load messages when session changes
   useEffect(() => {
-    if (session?.id) {
-      loadSessionMessages(session.id);
-      setCurrentSessionId(session.id);
-    } else {
-      // Reset to default welcome message if no session
-      setMessages([
-        { sender: "assistant", text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?" },
-      ]);
-      setCurrentSessionId(null);
-    }
-  }, [session?.id]);
+    let cancelled = false;
 
-  async function loadSessionMessages(sessionId) {
-    try {
-      const { data, error } = await supabase
-        .from("chat_messages")
-        .select("*")
-        .eq("session_id", sessionId)
-        .order("created_at", { ascending: true });
-
-      if (error) throw error;
-
-      if (data && data.length > 0) {
-        const loadedMessages = data.map(msg => ({
-          sender: msg.sender,
-          text: msg.message_text,
-          meta: msg.metadata
-        }));
-        setMessages(loadedMessages);
-      } else {
-        // No messages yet, start with welcome message
-        setMessages([
-          { sender: "assistant", text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?" },
-        ]);
-      }
-    } catch (e) {
-      console.error("Error loading session messages:", e);
-      setMessages([
-        { sender: "assistant", text: "¡Hola! Soy tu asistente. ¿En qué tema necesitas ayuda?" },
-      ]);
-    }
-  }
-
-  async function saveMessageToSession(sender, text, metadata = null) {
-    if (!currentSessionId) return;
-
-    try {
-      const { error } = await supabase
-        .from("chat_messages")
-        .insert({
-          session_id: currentSessionId,
-          sender,
-          message_text: text,
-          metadata
-        });
-
-      if (error) throw error;
-
-      // Update session's updated_at timestamp
-      await supabase
-        .from("chat_sessions")
-        .update({ updated_at: new Date().toISOString() })
-        .eq("id", currentSessionId);
-
-    } catch (e) {
-      console.error("Error saving message:", e);
-    }
-  }
-
-  function pushMessage(msg) {
-    const isAssistant = msg.sender === "assistant";
-    const newMessage = {
-      ...msg,
-      isComplete: !isAssistant // Student messages show immediately
-    };
-
-    setMessages((prev) => [...prev, newMessage]);
-
-    // Trigger typing animation for assistant messages
-    if (isAssistant) {
-      // Reset auto-scroll flag for new message if user is at bottom
-      if (scrollContainerRef.current) {
-        const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current;
-        const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-        shouldAutoScrollRef.current = isAtBottom;
-      }
-
-      setMessages((prev) => {
-        const newIndex = prev.length - 1;
-        setTypingMessageIndex(newIndex);
-        setDisplayedText("");
-        return prev;
-      });
-    }
-  }
-
-  async function callAssistant(question) {
-    setLoading(true);
-    const userMessage = { sender: "student", text: question };
-    pushMessage(userMessage);
-    
-    // Save user message
-    await saveMessageToSession("student", question);
-
-    // attempt client-side log (best-effort)
-    try {
-      const { data } = await supabase.auth.getSession();
-      const studentId = data?.session?.user?.id || null;
-      logEvent({
-        studentId,
-        teacherId: null,
-        materialId: null,
-        actionType: "assistant_query_sent",
-        metadata: { question, session_id: currentSessionId, subject: session?.subject },
-      });
-    } catch (e) {}
-
-    try {
-      const headers = { "Content-Type": "application/json", ...(await getAuthHeader()) };
-
-      // Include session ID and subject for conversation context and material filtering
-      const requestBody = { 
-        question,
-        sessionId: session?.id,
-        subject: session?.subject
-      };
-
-      const resp = await fetch(`${API_BASE}/api/assistant/query`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(requestBody),
-      });
-
-      if (!resp.ok) {
-        const txt = await resp.text();
-        const errorMsg = { sender: "assistant", text: "Lo siento, no pude procesar tu pregunta. " + txt };
-        pushMessage(errorMsg);
-        await saveMessageToSession("assistant", errorMsg.text);
-        setLoading(false);
+    async function loadSessionMessages() {
+      if (!currentSessionId) {
+        setMessages([createWelcomeMessage()]);
+        setHistoryLoading(false);
+        setHistoryFailed(false);
         return;
       }
 
-      const json = await resp.json();
-      const answer = json.answer || "No tengo una respuesta ahora.";
-      const suggestions = json.suggestions || [];
+      setHistoryLoading(true);
+      setHistoryFailed(false);
+      setRequestError(null);
 
-      const assistantMessage = { sender: "assistant", text: answer, meta: { suggestions } };
-      pushMessage(assistantMessage);
-      
-      // Save assistant message
-      await saveMessageToSession("assistant", answer, { suggestions, sources: json.sources });
-
-      // client log (best-effort)
       try {
-        const { data } = await supabase.auth.getSession();
-        const studentId = data?.session?.user?.id || null;
-        await logEvent({
-          studentId,
-          teacherId: null,
-          materialId: json.sources?.[0]?.material_id || null,
-          actionType: "assistant_query_received",
-          metadata: { 
-            question, 
-            suggestions_count: suggestions.length,
-            session_id: currentSessionId,
-            subject: session?.subject
+        const { data, error } = await supabase
+          .from("chat_messages")
+          .select(
+            "id, session_id, sender, message_text, metadata, created_at"
+          )
+          .eq("session_id", currentSessionId)
+          .order("created_at", {
+            ascending: true,
+            nullsFirst: false,
+          })
+          .order("id", {
+            ascending: true,
+          });
+
+        if (error) {
+          throw error;
+        }
+
+        if (cancelled || !mountedRef.current) {
+          return;
+        }
+
+        const loadedMessages = (data || []).map(
+          message => mapStoredMessage(message, true)
+        );
+
+        setMessages(
+          loadedMessages.length > 0
+            ? loadedMessages
+            : [createWelcomeMessage()]
+        );
+      } catch (error) {
+        if (cancelled || !mountedRef.current) {
+          return;
+        }
+
+        console.error(
+          "Error loading session messages:",
+          error
+        );
+
+        setMessages([]);
+        setHistoryFailed(true);
+
+        setRequestError(
+          "No se pudo cargar el historial. Vuelve a abrir la conversación."
+        );
+      } finally {
+        if (!cancelled && mountedRef.current) {
+          setHistoryLoading(false);
+        }
+      }
+    }
+
+    loadSessionMessages();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSessionId]);
+
+  // ========================================================
+  // Persist student messages only
+  // ========================================================
+
+  async function saveMessageToSession(
+    sessionId,
+    text
+  ) {
+    if (
+      typeof sessionId !== "string" ||
+      !UUID_PATTERN.test(sessionId) ||
+      typeof text !== "string" ||
+      text.trim().length === 0
+    ) {
+      throw new Error(
+        "Invalid student message"
+      );
+    }
+
+    const { data, error } = await supabase
+      .from("chat_messages")
+      .insert({
+        session_id: sessionId,
+        sender: "student",
+        message_text: text,
+        metadata: null,
+      })
+      .select(
+        "id, session_id, sender, message_text, metadata, created_at"
+      )
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    if (
+      !data ||
+      typeof data.id !== "string" ||
+      !UUID_PATTERN.test(data.id) ||
+      data.session_id !== sessionId ||
+      data.sender !== "student" ||
+      data.message_text !== text
+    ) {
+      throw new Error(
+        "Invalid persisted student message"
+      );
+    }
+
+    // Preserve ordering for sessions that already
+    // contain educational content.
+    if (session?.subject_locked === true) {
+      try {
+        const { error: updateError } = await supabase
+          .from("chat_sessions")
+          .update({
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", sessionId);
+
+        if (updateError) {
+          console.warn(
+            "Student session timestamp update failed"
+          );
+        }
+      } catch {
+        console.warn(
+          "Student session timestamp update failed"
+        );
+      }
+    }
+
+    // Recover the authoritative subject-lock state.
+    try {
+      await onSessionChange?.(sessionId);
+    } catch {
+      console.warn(
+        "Session synchronization failed after message persistence"
+      );
+    }
+
+    return data;
+  }
+
+  function pushMessage(message) {
+    if (!mountedRef.current) {
+      return;
+    }
+
+    const isAssistant =
+      message.sender === "assistant";
+
+    const newMessage = {
+      ...message,
+      isComplete: !isAssistant,
+    };
+
+    if (isAssistant) {
+      setDisplayedText("");
+
+      if (scrollContainerRef.current) {
+        const {
+          scrollTop,
+          scrollHeight,
+          clientHeight,
+        } = scrollContainerRef.current;
+
+        shouldAutoScrollRef.current =
+          scrollHeight - scrollTop - clientHeight < 50;
+      }
+    }
+
+    setMessages(previous => {
+      // Do not display the same persisted message twice.
+      if (
+        previous.some(
+          item => item.id === newMessage.id
+        )
+      ) {
+        return previous;
+      }
+
+      return [...previous, newMessage];
+    });
+  }
+
+  // ========================================================
+  // Authoritative assistant request
+  // ========================================================
+
+  async function callAssistant(question) {
+    const normalizedQuestion =
+      typeof question === "string"
+        ? question.trim()
+        : "";
+
+    const requestSessionId = currentSessionId;
+    const requestSubject = session?.subject || null;
+
+    if (
+      !normalizedQuestion ||
+      interactionDisabled ||
+      requestInFlightRef.current ||
+      !requestSessionId ||
+      !mountedRef.current
+    ) {
+      return false;
+    }
+
+    // Synchronous guard against duplicate submissions.
+    requestInFlightRef.current = true;
+
+    setLoading(true);
+    setRequestError(null);
+
+    let studentMessageSaved = false;
+    let requestDispatched = false;
+
+    try {
+      // ----------------------------------------------------
+      // 01. Verify authentication
+      // ----------------------------------------------------
+
+      const authHeaders = await getAuthHeader();
+
+      if (!mountedRef.current) {
+        return false;
+      }
+
+      if (!authHeaders.Authorization) {
+        setRequestError(
+          getAssistantErrorMessage(401)
+        );
+
+        return false;
+      }
+
+      // ----------------------------------------------------
+      // 02. Persist the student message
+      // ----------------------------------------------------
+
+      const storedStudentMessage =
+        await saveMessageToSession(
+          requestSessionId,
+          normalizedQuestion
+        );
+
+      studentMessageSaved = true;
+
+      if (!mountedRef.current) {
+        return false;
+      }
+
+      pushMessage(
+        mapStoredMessage(
+          storedStudentMessage,
+          true
+        )
+      );
+
+      // ----------------------------------------------------
+      // 03. Best-effort client telemetry
+      // ----------------------------------------------------
+
+      try {
+        const { data } =
+          await supabase.auth.getSession();
+
+        const studentId =
+          data?.session?.user?.id || null;
+
+        if (studentId && mountedRef.current) {
+          Promise.resolve(
+            logEvent({
+              studentId,
+              teacherId: null,
+              materialId: null,
+              actionType: "assistant_query_sent",
+              metadata: {
+                question: normalizedQuestion,
+                session_id: requestSessionId,
+                subject: requestSubject,
+              },
+            })
+          ).catch(() => {});
+        }
+      } catch {
+        // Telemetry must not block the assistant.
+      }
+
+      if (!mountedRef.current) {
+        return false;
+      }
+
+      // ----------------------------------------------------
+      // 04. Request the authoritative response
+      // ----------------------------------------------------
+
+      requestDispatched = true;
+
+      const response = await fetch(
+        `${API_BASE}/api/assistant/query`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...authHeaders,
           },
-        });
-      } catch (e) {}
-    } catch (err) {
-      console.error("assistant call failed:", err);
-      const errorMsg = { sender: "assistant", text: "Error al contactar al asistente. Intenta nuevamente." };
-      pushMessage(errorMsg);
-      await saveMessageToSession("assistant", errorMsg.text);
+          body: JSON.stringify({
+            question: normalizedQuestion,
+            sessionId: requestSessionId,
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        if (mountedRef.current) {
+          setRequestError(
+            getAssistantErrorMessage(
+              response.status
+            )
+          );
+        }
+
+        return false;
+      }
+
+      const json = await response.json();
+
+      // ----------------------------------------------------
+      // 05. Validate the persisted database message
+      // ----------------------------------------------------
+
+      const storedAssistantMessage =
+        validateAssistantResponse(
+          json,
+          requestSessionId
+        );
+
+      if (!mountedRef.current) {
+        // The backend may have persisted the response.
+        // Do not update an abandoned conversation.
+        return false;
+      }
+
+      // ----------------------------------------------------
+      // 06. Display without inserting again
+      // ----------------------------------------------------
+
+      pushMessage(
+        mapStoredMessage(
+          storedAssistantMessage,
+          false
+        )
+      );
+
+      // ----------------------------------------------------
+      // 07. Best-effort client telemetry
+      // ----------------------------------------------------
+
+      try {
+        const { data } =
+          await supabase.auth.getSession();
+
+        const studentId =
+          data?.session?.user?.id || null;
+
+        if (studentId && mountedRef.current) {
+          Promise.resolve(
+            logEvent({
+              studentId,
+              teacherId: null,
+              materialId:
+                storedAssistantMessage
+                  .metadata
+                  .sources?.[0]
+                  ?.material_id || null,
+              actionType: "assistant_query_received",
+              metadata: {
+                question: normalizedQuestion,
+                suggestions_count:
+                  storedAssistantMessage
+                    .metadata
+                    .suggestions.length,
+                session_id: requestSessionId,
+                subject: requestSubject,
+              },
+            })
+          ).catch(() => {});
+        }
+      } catch {
+        // Telemetry must not invalidate a saved response.
+      }
+
+      return true;
+    } catch (error) {
+      console.error(
+        "Assistant request failed:",
+        error
+      );
+
+      if (mountedRef.current) {
+        if (!studentMessageSaved) {
+          setRequestError(
+            "No se pudo confirmar el guardado de tu pregunta. Vuelve a abrir la conversación antes de intentarlo nuevamente."
+          );
+        } else if (requestDispatched) {
+          setRequestError(
+            "No se pudo confirmar la respuesta del asistente. Vuelve a abrir la conversación para comprobar si se guardó."
+          );
+        } else {
+          setRequestError(
+            "Tu pregunta se guardó, pero no se pudo completar la consulta."
+          );
+        }
+      }
+
+      return false;
     } finally {
-      setLoading(false);
+      requestInFlightRef.current = false;
+
+      if (mountedRef.current) {
+        setLoading(false);
+      }
     }
   }
 
-  const handleSend = async (e) => {
-    e.preventDefault();
-    const q = input.trim();
-    if (!q) return;
+  const handleSend = async (event) => {
+    event.preventDefault();
+
+    const question = input.trim();
+
+    if (
+      !question ||
+      interactionDisabled ||
+      requestInFlightRef.current
+    ) {
+      return;
+    }
+
     setInput("");
-    await callAssistant(q);
+
+    await callAssistant(question);
   };
 
-  const handleSuggestionClick = async (suggestion) => {
-    // Don't push message here - callAssistant will do it
-    await callAssistant(suggestion);
+  const handleSuggestionClick = async (
+    suggestion
+  ) => {
+    if (
+      typeof suggestion !== "string" ||
+      !suggestion.trim() ||
+      interactionDisabled ||
+      requestInFlightRef.current
+    ) {
+      return;
+    }
+
+    const suggestionSessionId =
+      currentSessionId;
+
+    const completed =
+      await callAssistant(suggestion);
+
+    if (!completed || !mountedRef.current) {
+      return;
+    }
+
     try {
-      const { data } = await supabase.auth.getSession();
-      const studentId = data?.session?.user?.id || null;
-      await logEvent({
-        studentId,
-        teacherId: null,
-        materialId: null,
-        actionType: "assistant_suggestion_click",
-        metadata: { suggestion, session_id: currentSessionId },
-      });
-    } catch (e) {}
+      const { data } =
+        await supabase.auth.getSession();
+
+      const studentId =
+        data?.session?.user?.id || null;
+
+      if (studentId && mountedRef.current) {
+        Promise.resolve(
+          logEvent({
+            studentId,
+            teacherId: null,
+            materialId: null,
+            actionType: "assistant_suggestion_click",
+            metadata: {
+              suggestion,
+              session_id: suggestionSessionId,
+            },
+          })
+        ).catch(() => {});
+      }
+    } catch {
+      // Best-effort telemetry.
+    }
   };
 
   if (gradeLoading) {
@@ -710,9 +1200,22 @@ function ChatBox({ session, onSessionChange }) {
           margin: "0 auto",
           padding: isMobile ? "0.5rem 0.7rem 2rem 0.7rem" : "2rem 1rem 2rem 1rem"
         }}>
+          {historyLoading && (
+            <div
+              role="status"
+              style={{
+                textAlign: "center",
+                padding: "1rem",
+                color: "#7f8c8d",
+                fontSize: "14px",
+              }}
+            >
+              Cargando conversación...
+            </div>
+          )}
           {messages.map((msg, index) => (
             <div 
-              key={index} 
+              key={msg.id}
               style={{ 
                 margin: "1rem 0", 
                 display: "flex",
@@ -794,7 +1297,10 @@ function ChatBox({ session, onSessionChange }) {
                 )}
 
                 {/* Suggestions - only show when typing is complete */}
-                {msg.sender === "assistant" && msg.isComplete && msg.meta?.suggestions?.length > 0 && (
+                {msg.sender === "assistant" &&
+                  msg.isComplete &&
+                  Array.isArray(msg.meta?.suggestions) &&
+                  msg.meta.suggestions.length > 0 && (
                   <div style={{ 
                     marginTop: "1rem",
                     paddingTop: "1rem",
@@ -808,9 +1314,13 @@ function ChatBox({ session, onSessionChange }) {
                     }}>
                       Preguntas sugeridas:
                     </div>
-                    {msg.meta.suggestions.map((s, i) => (
+                    {msg.meta.suggestions
+                      .filter(s => typeof s === "string" && s.trim())
+                      .map((s, i) => (
                       <button
                         key={i}
+                        type="button"
+                        disabled={interactionDisabled}
                         onClick={() => handleSuggestionClick(s)}
                         style={{
                           marginRight: "0.5rem",
@@ -820,7 +1330,13 @@ function ChatBox({ session, onSessionChange }) {
                           border: "none",
                           padding: "0.5rem 1rem",
                           borderRadius: "20px",
-                          cursor: "pointer",
+                          cursor: interactionDisabled
+                            ? "not-allowed"
+                            : "pointer",
+
+                          opacity: interactionDisabled
+                            ? 0.55
+                            : 1,
                           fontSize: "13px",
                           fontWeight: "500",
                           transition: "all 0.3s ease",
@@ -930,6 +1446,47 @@ function ChatBox({ session, onSessionChange }) {
             </div>
           )}
           
+          {requestError && (
+            <div
+              role="alert"
+              style={{
+                margin: "1rem 0",
+                padding: "0.85rem 1rem",
+                border: "1px solid #efcaca",
+                borderRadius: "12px",
+                background: "#fff5f5",
+                color: "#a93232",
+                fontSize: "14px",
+                lineHeight: "1.5",
+                display: "flex",
+                alignItems: "flex-start",
+                gap: "0.75rem",
+              }}
+            >
+              <span style={{ flex: 1 }}>
+                {requestError}
+              </span>
+
+              {!historyFailed && (
+                <button
+                  type="button"
+                  aria-label="Cerrar aviso"
+                  onClick={() => setRequestError(null)}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "#a93232",
+                    fontSize: "18px",
+                    cursor: "pointer",
+                    padding: 0,
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+
           <div ref={messagesEndRef} style={{ height: "1px" }} />
         </div>
 
@@ -951,9 +1508,17 @@ function ChatBox({ session, onSessionChange }) {
               <input
                 type="text"
                 value={input}
-                placeholder={currentSessionId ? "Escribe tu pregunta..." : "Crea una conversación para comenzar"}
+                placeholder={
+                  !currentSessionId
+                    ? "Crea una conversación para comenzar"
+                    : historyLoading
+                      ? "Cargando conversación..."
+                      : historyFailed
+                        ? "Historial no disponible"
+                        : "Escribe tu pregunta..."
+                }
                 onChange={(e) => setInput(e.target.value)}
-                disabled={loading || !currentSessionId}
+                disabled={interactionDisabled}
                 style={{
                   flex: 1,
                   padding: isMobile ? "0.75rem 1rem" : "1rem 1.25rem",
@@ -962,17 +1527,17 @@ function ChatBox({ session, onSessionChange }) {
                   fontSize: "15px",
                   outline: "none",
                   transition: "all 0.3s ease",
-                  background: (!currentSessionId || loading) ? "#f5f5f5" : "white"
+                  background: interactionDisabled ? "#f5f5f5" : "white"
                 }}
                 onFocus={(e) => e.target.style.borderColor = character.color}
                 onBlur={(e) => e.target.style.borderColor = "#e0e0e0"}
               />
               <button
                 type="submit"
-                disabled={loading || !currentSessionId || !input.trim()}
+                disabled={interactionDisabled || !input.trim()}
                 style={{
                   padding: isMobile ? "0.75rem 1.5rem" : "1rem 2rem",
-                  background: (loading || !currentSessionId || !input.trim())
+                  background: interactionDisabled || !input.trim()
                     ? "#ccc"
                     : `linear-gradient(135deg, ${character.color}, ${character.color}dd)`,
                   color: "white",
@@ -980,15 +1545,15 @@ function ChatBox({ session, onSessionChange }) {
                   borderRadius: "24px",
                   fontSize: "15px",
                   fontWeight: "600",
-                  cursor: (loading || !currentSessionId || !input.trim()) ? "not-allowed" : "pointer",
+                  cursor: interactionDisabled || !input.trim() ? "not-allowed" : "pointer",
                   transition: "all 0.3s ease",
-                  boxShadow: (loading || !currentSessionId || !input.trim())
+                  boxShadow: interactionDisabled || !input.trim()
                     ? "none"
                     : `0 4px 12px ${character.color}40`,
                   minWidth: isMobile ? "80px" : "100px"
                 }}
                 onMouseEnter={(e) => {
-                  if (!loading && currentSessionId && input.trim()) {
+                  if (!interactionDisabled && input.trim()) {
                     e.target.style.transform = "translateY(-2px)";
                     e.target.style.boxShadow = `0 6px 16px ${character.color}60`;
                   }

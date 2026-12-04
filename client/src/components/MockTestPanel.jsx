@@ -270,10 +270,29 @@ export default function MockTestPanel({ session }) {
 
   // Update beginTest to save the session ID
   async function beginTest() {
+    if (loading) return;
+
+    if (
+      typeof selectedArea?.name !== "string" ||
+      !selectedArea.name.trim()
+    ) {
+      showToast(
+        "Selecciona un área antes de iniciar el simulacro.",
+        "error"
+      );
+
+      return;
+    }
+
     setLoading(true);
     try {
       // Ensure we have a session
-      let sessionId = session?.id;
+      let sessionId =
+        session?.phase === "mocktest" &&
+        session?.subject === selectedArea?.name &&
+        session?.subject_locked === false
+          ? session.id
+          : null;
         
       if (!sessionId) {
         // Create a new mocktest session

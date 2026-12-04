@@ -1,5 +1,6 @@
 // client/src/pages/Assistant.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { supabase } from "../supabaseClient";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import StudentSidebar from "../components/StudentSidebar";
@@ -12,27 +13,113 @@ export default function Assistant() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const isMobile = useIsMobile();
-  const phaseFromUrl = searchParams.get("phase") || "assistant";
+  const requestedPhase = searchParams.get("phase");
 
-  const [activePhase, setActivePhase] = useState(phaseFromUrl);
-  const [currentSession, setCurrentSession] = useState(null);
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const activePhase = [
+    "assistant",
+    "practice",
+    "mocktest"
+  ].includes(requestedPhase)
+    ? requestedPhase
+    : "assistant";
+
+  const [selectedSession, setCurrentSession] = useState(null);
+  const [sessionRevision, setSessionRevision] = useState(0);
+
+  const [isSidebarCollapsed, setIsSidebarCollapsed] =
+    useState(false);
+
+  const currentSession =
+    selectedSession?.phase === activePhase
+      ? selectedSession
+      : null;
 
   useEffect(() => {
-    const phase = searchParams.get("phase") || "assistant";
-    setActivePhase(phase);
-  }, [searchParams]);
+    setCurrentSession(null);
+  }, [activePhase]);
+
+  const applySessionUpdate = useCallback((updatedSession) => {
+    if (!updatedSession?.id) return;
+
+    setCurrentSession(previous => {
+      if (!previous || previous.id !== updatedSession.id) {
+        return previous;
+      }
+
+      // A confirmed subject lock must never be reverted
+      // by an older frontend response.
+      if (
+        previous.subject_locked === true &&
+        updatedSession.subject_locked !== true
+      ) {
+        return previous;
+      }
+
+      return updatedSession;
+    });
+  }, []);
+
+  const refreshSession = useCallback(async (sessionId) => {
+    if (!sessionId) return null;
+
+    try {
+      const { data, error } = await supabase
+        .from("chat_sessions")
+        .select("*")
+        .eq("id", sessionId)
+        .single();
+
+      if (error) throw error;
+
+      if (!data || data.id !== sessionId) {
+        throw new Error("Invalid session refresh response");
+      }
+
+      applySessionUpdate(data);
+
+      return data;
+    } catch (error) {
+      console.warn("Session synchronization failed");
+
+      return null;
+    } finally {
+      setSessionRevision(previous => previous + 1);
+    }
+  }, [applySessionUpdate]);
 
   function renderPhaseContent() {
     switch (activePhase) {
       case "assistant":
-        return <ChatBox session={currentSession} onSessionChange={setCurrentSession} />;
+        return (
+          <ChatBox
+            session={currentSession}
+            onSessionChange={refreshSession}
+          />
+        );
+
       case "practice":
-        return <PracticePanel session={currentSession} />;
+        return (
+          <PracticePanel
+            key={currentSession?.id || "no-session"}
+            session={currentSession}
+            onSessionChange={refreshSession}
+          />
+        );
+
       case "mocktest":
-        return <MockTestPanel session={currentSession} />;
+        return (
+          <MockTestPanel
+            session={currentSession}
+          />
+        );
+
       default:
-        return <ChatBox session={currentSession} onSessionChange={setCurrentSession} />;
+        return (
+          <ChatBox
+            session={currentSession}
+            onSessionChange={refreshSession}
+          />
+        );
     }
   }
 
@@ -48,11 +135,15 @@ export default function Assistant() {
           <>
             {!isSidebarCollapsed && (
               <StudentSidebar
+                key={activePhase}
                 activePhase={activePhase}
                 onSelectSession={setCurrentSession}
+                onSessionUpdate={applySessionUpdate}
                 isCollapsed={isSidebarCollapsed}
                 setIsCollapsed={setIsSidebarCollapsed}
                 currentSessionId={currentSession?.id}
+                currentSession={currentSession}
+                sessionRevision={sessionRevision}
               />
             )}
 

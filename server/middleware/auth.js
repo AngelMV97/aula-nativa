@@ -43,6 +43,7 @@ function createRequireAuth(supabase) {
       }
 
       req.authUser = data.user;
+      req.authAccessToken = token;
 
       return next();
     } catch (error) {

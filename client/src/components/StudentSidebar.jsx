@@ -1,14 +1,17 @@
 // client/src/components/StudentSidebar.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient";
 import Modal from "./Modal";
 
-export default function StudentSidebar({ 
-  activePhase, 
-  onSelectSession, 
-  isCollapsed, 
+export default function StudentSidebar({
+  activePhase,
+  onSelectSession,
+  onSessionUpdate,
+  isCollapsed,
   setIsCollapsed,
-  currentSessionId 
+  currentSessionId,
+  currentSession,
+  sessionRevision = 0
 }) {
   const [sessions, setSessions] = useState([]);
   const [userGrade, setUserGrade] = useState(null);
@@ -19,6 +22,11 @@ export default function StudentSidebar({
   const [loading, setLoading] = useState(false);
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, session: null });
   const [showSubjectMenu, setShowSubjectMenu] = useState(false);
+  const [subjectUpdating, setSubjectUpdating] = useState(false);
+
+  const subjectUpdatingRef = useRef(false);
+  const loadRequestRef = useRef(0);
+  const selectionRequestRef = useRef(0);
 
   useEffect(() => {
     loadUserData();
@@ -28,7 +36,38 @@ export default function StudentSidebar({
     if (userId) {
       loadSessions();
     }
-  }, [activePhase, userId]);
+
+    return () => {
+      loadRequestRef.current += 1;
+    };
+  }, [activePhase, userId, sessionRevision]);
+
+  useEffect(() => {
+    if (!currentSession?.id) return;
+
+    setSessions(previous =>
+      previous.map(item => {
+        if (item.id !== currentSession.id) {
+          return item;
+        }
+
+        if (
+          item.subject_locked === true &&
+          currentSession.subject_locked !== true
+        ) {
+          return item;
+        }
+
+        return currentSession;
+      })
+    );
+  }, [currentSession]);
+
+  useEffect(() => {
+    return () => {
+      selectionRequestRef.current += 1;
+    };
+  }, []);
 
   async function loadUserData() {
     const { data } = await supabase.auth.getSession();
@@ -45,7 +84,10 @@ export default function StudentSidebar({
   }
 
   async function loadSessions() {
+    const requestId = ++loadRequestRef.current;
+
     setLoading(true);
+
     try {
       const { data, error } = await supabase
         .from("chat_sessions")
@@ -56,12 +98,101 @@ export default function StudentSidebar({
 
       if (error) throw error;
 
-      setSessions(data || []);
-    } catch (e) {
-      console.error("Error loading sessions:", e);
-      setSessions([]);
+      if (requestId !== loadRequestRef.current) {
+        return;
+      }
+
+      const loadedSessions = data || [];
+
+      setSessions(previous =>
+        loadedSessions.map(item => {
+          const existing = previous.find(
+            previousItem => previousItem.id === item.id
+          );
+
+          if (
+            existing?.subject_locked === true &&
+            item.subject_locked !== true
+          ) {
+            return existing;
+          }
+
+          return item;
+        })
+      );
+    } catch (error) {
+      if (requestId === loadRequestRef.current) {
+        console.error("Error loading sessions:", error);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestRef.current) {
+        setLoading(false);
+      }
+    }
+  }
+
+  async function readSession(sessionId) {
+    const { data, error } = await supabase
+      .from("chat_sessions")
+      .select("*")
+      .eq("id", sessionId)
+      .eq("student_id", userId)
+      .eq("phase", activePhase)
+      .single();
+
+    if (error) throw error;
+
+    if (!data || data.id !== sessionId) {
+      throw new Error("Invalid session response");
+    }
+
+    return data;
+  }
+
+  function mergeSession(updatedSession) {
+    setSessions(previous =>
+      previous.map(item => {
+        if (item.id !== updatedSession.id) {
+          return item;
+        }
+
+        if (
+          item.subject_locked === true &&
+          updatedSession.subject_locked !== true
+        ) {
+          return item;
+        }
+
+        return updatedSession;
+      })
+    );
+
+    onSessionUpdate?.(updatedSession);
+  }
+
+  async function handleSelectSession(session) {
+    const requestId = ++selectionRequestRef.current;
+
+    try {
+      const updatedSession = await readSession(session.id);
+
+      if (requestId !== selectionRequestRef.current) {
+        return;
+      }
+
+      mergeSession(updatedSession);
+      onSelectSession(updatedSession);
+    } catch (error) {
+      if (requestId !== selectionRequestRef.current) {
+        return;
+      }
+
+      console.error("Error selecting session:", error);
+
+      alert(
+        "No fue posible recuperar la sesión. " +
+        "Por favor, intenta nuevamente."
+      );
     }
   }
 
@@ -88,6 +219,10 @@ export default function StudentSidebar({
 
       if (error) throw error;
 
+      selectionRequestRef.current += 1;
+      loadRequestRef.current += 1;
+      setLoading(false);
+
       setSessions(prev => [data, ...prev]);
       onSelectSession(data);
     } catch (e) {
@@ -109,19 +244,20 @@ export default function StudentSidebar({
 
   async function saveRename(sessionId) {
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("chat_sessions")
         .update({ title: editTitle })
-        .eq("id", sessionId);
+        .eq("id", sessionId)
+        .select("*")
+        .single();
 
       if (error) throw error;
 
-      setSessions(prev => prev.map(s => 
-        s.id === sessionId ? { ...s, title: editTitle } : s
-      ));
+      mergeSession(data);
+
       setEditingId(null);
-    } catch (e) {
-      console.error("Error renaming session:", e);
+    } catch (error) {
+      console.error("Error renaming session:", error);
       alert("Error al renombrar");
     }
   }
@@ -158,32 +294,85 @@ export default function StudentSidebar({
   }
 
   async function handleSetSubject(sessionId, subject) {
+    if (subjectUpdatingRef.current) return;
+
+    const existingSession = sessions.find(
+      item => item.id === sessionId
+    );
+
+    if (!existingSession) return;
+
+    if (existingSession.subject_locked !== false) {
+      setContextMenu(null);
+      setShowSubjectMenu(false);
+
+      alert(
+        "La materia no puede modificarse porque " +
+        "la sesión ya contiene contenido o su estado " +
+        "no está disponible."
+      );
+
+      return;
+    }
+
+    if (subject === null && activePhase !== "assistant") {
+      return;
+    }
+
+    subjectUpdatingRef.current = true;
+    setSubjectUpdating(true);
+
     try {
-      const { error } = await supabase
+      // The condition is evaluated by PostgreSQL.
+      // A stale frontend cannot unlock an existing session.
+      const { data, error } = await supabase
         .from("chat_sessions")
         .update({ subject })
-        .eq("id", sessionId);
+        .eq("id", sessionId)
+        .eq("student_id", userId)
+        .eq("phase", activePhase)
+        .eq("subject_locked", false)
+        .select("*")
+        .single();
 
       if (error) throw error;
 
-      // Update local sessions state
-      const updatedSession = sessions.find(s => s.id === sessionId);
-      if (updatedSession) {
-        updatedSession.subject = subject;
-        setSessions(prev => prev.map(s => 
-          s.id === sessionId ? { ...s, subject } : s
-        ));
-        
-        // If this is the current session, update it in parent component
-        if (currentSessionId === sessionId) {
-          onSelectSession({ ...updatedSession, subject });
-        }
-      }
-      
+      mergeSession(data);
+
       setContextMenu(null);
-    } catch (e) {
-      console.error("Error setting subject:", e);
-      alert("Error al asignar materia");
+      setShowSubjectMenu(false);
+    } catch (error) {
+      // The session may have been locked by another
+      // tab, device or concurrent content insertion.
+      let latestSession = null;
+
+      try {
+        latestSession = await readSession(sessionId);
+        mergeSession(latestSession);
+      } catch {
+        console.warn("Unable to recover session state");
+      }
+
+      setContextMenu(null);
+      setShowSubjectMenu(false);
+
+      if (latestSession?.subject_locked === true) {
+        alert(
+          "La materia está bloqueada porque la sesión " +
+          "ya contiene contenido educativo. " +
+          "Crea una nueva sesión para cambiar de materia."
+        );
+      } else {
+        console.error("Error setting subject:", error);
+
+        alert(
+          "No fue posible cambiar la materia. " +
+          "Por favor, intenta nuevamente."
+        );
+      }
+    } finally {
+      subjectUpdatingRef.current = false;
+      setSubjectUpdating(false);
     }
   }
 
@@ -208,6 +397,16 @@ export default function StudentSidebar({
     "Física",
     "Filosofía"
   ];
+
+  const contextSession = contextMenu
+    ? sessions.find(
+        item => item.id === contextMenu.session.id
+      )
+    : null;
+
+  const canChangeContextSubject =
+    contextSession?.subject_locked === false &&
+    !subjectUpdating;
 
   // Build modal message
   const getDeleteModalMessage = () => {
@@ -350,7 +549,7 @@ export default function StudentSidebar({
             <div
               key={session.id}
               onContextMenu={(e) => handleContextMenu(e, session)}
-              onClick={() => onSelectSession(session)}
+              onClick={() => handleSelectSession(session)}
               style={{
                 padding: "12px",
                 background: currentSessionId === session.id ? "#e3f2fd" : "white",
@@ -419,11 +618,33 @@ export default function StudentSidebar({
                   }}>
                     {session.title}
                   </div>
-                  {session.subject && (
-                    <div style={{ fontSize: "12px", color: "#666" }}>
-                      📚 {session.subject}
-                    </div>
-                  )}
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      color: "#666",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "5px"
+                    }}
+                    title={
+                      session.subject_locked === true
+                        ? "Materia bloqueada: la sesión contiene contenido"
+                        : session.subject_locked === false
+                          ? "Puedes asignar o cambiar la materia"
+                          : "Estado de la materia no disponible"
+                    }
+                  >
+                    <span aria-hidden="true">
+                      {session.subject_locked === true ? "🔒" : "📚"}
+                    </span>
+
+                    <span>
+                      {session.subject ||
+                        (session.phase === "assistant"
+                          ? "Consulta general"
+                          : "Sin materia asignada")}
+                    </span>
+                  </div>
                   <div style={{ fontSize: "11px", color: "#999", marginTop: "4px" }}>
                     {new Date(session.updated_at).toLocaleDateString()}
                   </div>
@@ -483,61 +704,126 @@ export default function StudentSidebar({
             {/* Subject submenu */}
             <div style={{ position: "relative" }}>
               <button
+                disabled={!canChangeContextSubject}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setShowSubjectMenu(!showSubjectMenu);
+
+                  if (!canChangeContextSubject) return;
+
+                  setShowSubjectMenu(previous => !previous);
                 }}
                 style={{
                   width: "100%",
                   padding: "10px 16px",
                   border: "none",
                   background: "transparent",
-                  cursor: "pointer",
+                  cursor: canChangeContextSubject
+                    ? "pointer"
+                    : "not-allowed",
+                  color: canChangeContextSubject
+                    ? "#333"
+                    : "#999",
                   textAlign: "left",
                   fontSize: "14px",
                   borderBottom: "1px solid #eee"
                 }}
               >
-                📚 Asignar materia →
+                {subjectUpdating
+                  ? "Actualizando materia..."
+                  : contextSession?.subject_locked === true
+                    ? "🔒 Materia bloqueada"
+                    : contextSession?.subject_locked === false
+                      ? "📚 Asignar materia →"
+                      : "Materia no disponible"}
               </button>
-              {showSubjectMenu && (
-              <div style={{
-                position: window.innerWidth < 768 ? "fixed" : "absolute",
-                left: window.innerWidth < 768 ? "50%" : "100%",
-                top: window.innerWidth < 768 ? "50%" : 0,
-                transform: window.innerWidth < 768 ? "translate(-50%, -50%)" : "none",
-                background: "white",
-                border: "1px solid #ccc",
-                borderRadius: "8px",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                maxHeight: window.innerWidth < 768 ? "70vh" : "300px",
-                overflowY: "auto",
-                minWidth: window.innerWidth < 768 ? "250px" : "180px",
-                maxWidth: window.innerWidth < 768 ? "90vw" : "none",
-                zIndex: 1001
-              }}>
-                {SUBJECTS.map(subj => (
-                  <button
-                    key={subj}
-                    onClick={() => {
-                      handleSetSubject(contextMenu.session.id, subj);
-                      setShowSubjectMenu(false);
-                    }}
-                    style={{
-                      width: "100%",
-                      padding: "8px 12px",
-                      border: "none",
-                      background: contextMenu.session.subject === subj ? "#e3f2fd" : "transparent",
-                      cursor: "pointer",
-                      textAlign: "left",
-                      fontSize: "13px",
-                      borderBottom: "1px solid #f0f0f0"
-                    }}
-                  >
-                    {subj}
-                  </button>
-                ))}
-              </div>
+
+              {contextSession?.subject_locked === true && (
+                <div
+                  style={{
+                    padding: "6px 16px 10px",
+                    fontSize: "11px",
+                    color: "#777",
+                    borderBottom: "1px solid #eee"
+                  }}
+                >
+                  La sesión ya contiene contenido educativo.
+                </div>
+              )}
+
+              {showSubjectMenu && canChangeContextSubject && (
+                <div
+                  style={{
+                    position:
+                      window.innerWidth < 768
+                        ? "fixed"
+                        : "absolute",
+                    left:
+                      window.innerWidth < 768
+                        ? "50%"
+                        : "100%",
+                    top:
+                      window.innerWidth < 768
+                        ? "50%"
+                        : 0,
+                    transform:
+                      window.innerWidth < 768
+                        ? "translate(-50%, -50%)"
+                        : "none",
+                    background: "white",
+                    border: "1px solid #ccc",
+                    borderRadius: "8px",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                    maxHeight:
+                      window.innerWidth < 768
+                        ? "70vh"
+                        : "300px",
+                    overflowY: "auto",
+                    minWidth:
+                      window.innerWidth < 768
+                        ? "250px"
+                        : "180px",
+                    maxWidth:
+                      window.innerWidth < 768
+                        ? "90vw"
+                        : "none",
+                    zIndex: 1001
+                  }}
+                >
+                  {(activePhase === "assistant"
+                    ? [null, ...SUBJECTS]
+                    : SUBJECTS
+                  ).map(subject => (
+                    <button
+                      key={subject ?? "general"}
+                      disabled={subjectUpdating}
+                      onClick={() => {
+                        handleSetSubject(
+                          contextSession.id,
+                          subject
+                        );
+
+                        setShowSubjectMenu(false);
+                      }}
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "none",
+                        background:
+                          contextSession.subject === subject
+                            ? "#e3f2fd"
+                            : "transparent",
+                        cursor: subjectUpdating
+                          ? "not-allowed"
+                          : "pointer",
+                        textAlign: "left",
+                        fontSize: "13px",
+                        borderBottom: "1px solid #f0f0f0"
+                      }}
+                    >
+                      {subject ?? "Consulta general"}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
